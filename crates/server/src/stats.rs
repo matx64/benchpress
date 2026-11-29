@@ -91,7 +91,7 @@ pub struct ConfigStats {
 }
 
 /// Hold back results far from their peers: the other unflagged results of the same suite
-/// version and configuration. Marked results are excluded like flagged ones.
+/// version and configuration, compared on their steady scenarios. Marked results are excluded like flagged ones.
 pub fn mark_outliers(rows: &mut [ResultRow]) {
     let key = |r: &ResultRow| {
         (
@@ -112,7 +112,7 @@ pub fn mark_outliers(rows: &mut [ResultRow]) {
     for members in groups.values() {
         let mut values: BTreeMap<&str, Vec<u64>> = BTreeMap::new();
         for &i in members {
-            for sc in &rows[i].scenarios {
+            for sc in rows[i].scenarios.iter().filter(|sc| !sc.noisy()) {
                 values
                     .entry(sc.scenario_id.as_str())
                     .or_default()
@@ -126,6 +126,7 @@ pub fn mark_outliers(rows: &mut [ResultRow]) {
             if rows[i]
                 .scenarios
                 .iter()
+                .filter(|sc| !sc.noisy())
                 .any(|sc| is_outlier(sc.median_wall_ms, &values[sc.scenario_id.as_str()]))
             {
                 marked.push(i);
@@ -166,7 +167,8 @@ impl Snapshot {
             r.suite_id == suite
                 && r.suite_version == version
                 && filter.matches(r)
-                && r.scenario(scenario).is_some()
+                && r.scenario(scenario)
+                    .is_some_and(|s| filter.include_flagged || !s.noisy())
         })
     }
 

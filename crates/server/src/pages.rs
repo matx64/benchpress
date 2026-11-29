@@ -27,6 +27,7 @@ type Q = Query<HashMap<String, String>>;
 
 const HEADLINE: &str = "clean-release";
 const PAGE_SIZE: usize = 25;
+const RESULTS_LIMIT: usize = 50;
 
 /// Page routes.
 pub fn routes() -> Router<Arc<AppState>> {
@@ -198,12 +199,14 @@ fn config_json(
     scale: u64,
     suite: &RegisteredSuite,
     scenario: &str,
+    flagged: bool,
 ) -> serde_json::Value {
+    let href = config_href(suite, scenario, &c.key);
     json!({
         "cpu": c.key.cpu_family, "mem_gb": c.key.mem_gb, "os": c.key.os_name, "n": c.n,
         "median": duration_ms(c.median), "p25": duration_ms(c.p25), "p75": duration_ms(c.p75),
         "range_bar": charts::range_bar(c.p25, c.median, c.p75, scale), "token": c.key.token(),
-        "families": c.families.join(", "), "href": config_href(suite, scenario, &c.key),
+        "families": c.families.join(", "), "href": if flagged { href + "&flagged=1" } else { href },
         "single": if c.n == 1 { c.result_ids.first().cloned() } else { None },
     })
 }
@@ -220,7 +223,7 @@ fn latest_json(snap: &Snapshot, state: &AppState, limit: usize) -> Vec<serde_jso
                 "machine": ([r.machine_family.clone(), Some(r.cpu_family.clone()), Some(format!("{} GB", r.mem_gb))].into_iter().flatten().collect::<Vec<_>>().join(" · ")),
                 "os": r.os_name, "tier": suite.map(|s| tier_json(s.manifest.tier)),
                 "time": s.map(|s| duration_ms(s.median_wall_ms)), "scenario": s.map(|s| scenario_label(&s.scenario_id)),
-                "date": r.created_at.get(..10), "excluded": r.excluded,
+                "date": r.created_at.get(..10), "excluded": r.excluded || s.is_some_and(db::ScenarioRow::noisy),
             })
         })
         .collect()
@@ -330,11 +333,25 @@ async fn machines(
         include_flagged: q.get("flagged").is_some_and(|v| v == "1" || v == "on"),
     };
     let cpu = nonempty("cpu");
-    let mut configs: Vec<ConfigStats> = snap
-        .configs(&m.id, m.version, &scenario, &filter)
-        .into_iter()
-        .filter(|c| cpu.as_ref().is_none_or(|f| &c.key.cpu_family == f))
-        .collect();
+    let configs_for = |filter: &Filter| -> Vec<ConfigStats> {
+        snap.configs(&m.id, m.version, &scenario, filter)
+            .into_iter()
+            .filter(|c| cpu.as_ref().is_none_or(|f| &c.key.cpu_family == f))
+            .collect()
+    };
+    let mut configs = configs_for(&filter);
+    let hidden = if filter.include_flagged {
+        0
+    } else {
+        let all: usize = configs_for(&Filter {
+            include_flagged: true,
+            ..filter.clone()
+        })
+        .iter()
+        .map(|c| c.n)
+        .sum();
+        all - configs.iter().map(|c| c.n).sum::<usize>()
+    };
     let sort = match q.get("sort").map(String::as_str) {
         Some("n") => Sort::N,
         Some("cpu") => Sort::Cpu,
@@ -363,7 +380,7 @@ async fn machines(
         .iter()
         .skip((page - 1) * PAGE_SIZE)
         .take(PAGE_SIZE)
-        .map(|c| config_json(c, scale, suite, &scenario))
+        .map(|c| config_json(c, scale, suite, &scenario, filter.include_flagged))
         .collect();
 
     let suite_rows: Vec<_> = snap
@@ -393,6 +410,14 @@ async fn machines(
         .collect();
     qs.insert("suite".into(), m.key());
     qs.insert("scenario".into(), scenario.clone());
+    let flagged_qs = {
+        let mut f = qs.clone();
+        f.insert("flagged".into(), "1".into());
+        f.iter()
+            .map(|(k, v)| format!("{}={}", enc(k), enc(v)))
+            .collect::<Vec<_>>()
+            .join("&")
+    };
     let base_qs: String = qs
         .iter()
         .map(|(k, v)| format!("{}={}", enc(k), enc(v)))
@@ -444,6 +469,37 @@ async fn machines(
         "flagged": filter.include_flagged, "cpu": cpu,
     }));
     ctx.insert("rows".into(), rows.into());
+    if cpu.is_some() {
+        let mut results: Vec<_> = configs
+            .iter()
+            .flat_map(|c| &c.result_ids)
+            .filter_map(|id| snap.row(id))
+            .collect();
+        results.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        ctx.insert("results_total".into(), results.len().into());
+        ctx.insert(
+            "results_list".into(),
+            results
+                .iter()
+                .take(RESULTS_LIMIT)
+                .map(|r| {
+                    let s = r.scenario(&scenario);
+                    json!({
+                        "id": r.id, "date": r.created_at.get(..10),
+                        "machine": ([r.machine_family.clone(), Some(format!("{} GB", r.mem_gb))].into_iter().flatten().collect::<Vec<_>>().join(" · ")),
+                        "os": r.os_name, "time": s.map(|s| duration_ms(s.median_wall_ms)),
+                        "flagged": r.excluded || s.is_some_and(db::ScenarioRow::noisy),
+                    })
+                })
+                .collect::<Vec<_>>()
+                .into(),
+        );
+    }
+    ctx.insert("hidden".into(), hidden.into());
+    ctx.insert(
+        "flagged_href".into(),
+        format!("/machines?{flagged_qs}").into(),
+    );
     ctx.insert("count".into(), configs.len().into());
     ctx.insert(
         "results".into(),

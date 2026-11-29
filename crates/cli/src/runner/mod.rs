@@ -268,7 +268,7 @@ pub fn run(
                     }
                     for i in 1..=runs {
                         remove_dir(&iso.target_dir)?;
-                        cooldown(opts.cooldown)?;
+                        settle(opts.cooldown)?;
                         let (run, samples) = progress::timed(&label, i, runs, || {
                             measure::measure(cargo_cmd(), probe, logical)
                         })?;
@@ -287,7 +287,7 @@ pub fn run(
                     let guard = TouchGuard::new(touch)?;
                     for i in 1..=runs {
                         guard.bump(i)?;
-                        cooldown(opts.cooldown)?;
+                        settle(opts.cooldown)?;
                         let (run, samples) = progress::timed(&label, i, runs, || {
                             measure::measure(cargo_cmd(), probe, logical)
                         })?;
@@ -453,12 +453,13 @@ fn remove_dir(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn cooldown(secs: u32) -> Result<()> {
+fn settle(secs: u32) -> Result<()> {
     if secs > 0 {
         progress::waiting(secs, || {
             interrupt::sleep(Duration::from_secs(u64::from(secs)))
         })?;
     }
+    nix::unistd::sync();
     Ok(())
 }
 

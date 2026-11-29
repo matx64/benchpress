@@ -49,7 +49,7 @@ impl std::fmt::Display for Rejection {
 
 impl std::error::Error for Rejection {}
 
-/// A reason an accepted result is excluded from aggregates by default.
+/// A reason an accepted result, or part of it, is excluded from aggregates by default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Flag {
@@ -59,7 +59,8 @@ pub enum Flag {
     LowPower,
     /// Ran inside a VM or container.
     Virtualized,
-    /// Runs varied by more than [`HIGH_CV`] and [`HIGH_VARIANCE_MIN_SPREAD_MS`].
+    /// The runs of at least one scenario varied by more than [`HIGH_CV`] and
+    /// [`HIGH_VARIANCE_MIN_SPREAD_MS`]. Only those scenarios are excluded, see [`is_noisy`].
     HighVariance,
     /// Far from other results of the same configuration. Computed by the server, never stored.
     Outlier,
@@ -86,17 +87,28 @@ impl Flag {
                 "Ran inside a virtual machine or container, so hardware may be shared."
             }
             Flag::HighVariance => {
-                "Run times varied by more than 10% and 100 ms, so something else was likely competing for the machine."
+                "Run times of a scenario varied by more than 10% and 100 ms, so something else was likely competing for the machine. That scenario is left out of rankings; the others still count."
             }
             Flag::Outlier => {
                 "Much faster or slower than other results from the same configuration, so it is held back until more results agree with it."
             }
         }
     }
+
+    /// Whether the flag excludes the whole result from aggregates by default.
+    pub fn excludes_result(self) -> bool {
+        self != Flag::HighVariance
+    }
 }
 
-/// Flags raised by validation. Any flag excludes the result from aggregates by default.
+/// Flags raised by validation.
 pub type Flags = Vec<Flag>;
+
+/// Whether a scenario's runs varied too much to compare: a coefficient of variation above
+/// [`HIGH_CV`] and more than [`HIGH_VARIANCE_MIN_SPREAD_MS`] between the slowest and fastest run.
+pub fn is_noisy(s: &Summary) -> bool {
+    s.cv > HIGH_CV && s.max_wall_ms - s.min_wall_ms > HIGH_VARIANCE_MIN_SPREAD_MS
+}
 
 /// Whether `value` is more than [`OUTLIER_RATIO`] away from the median of its peers, and at
 /// least two thirds of those peers agree with that median. `group` is sorted and holds `value`
@@ -231,7 +243,7 @@ pub fn validate_result(result: &BenchResult, registry: &Registry) -> Result<Flag
     let mem_ceiling = mem
         .total_bytes
         .saturating_add(mem.swap_total_bytes.unwrap_or(0));
-    let mut max_cv: f64 = 0.0;
+    let mut noisy = false;
     for expected in &manifest.scenarios {
         let Some(scen) = result.scenario(&expected.id) else {
             return Err(Rejection::new(
@@ -316,9 +328,7 @@ pub fn validate_result(result: &BenchResult, registry: &Registry) -> Result<Flag
                 format!("summary of `{}` does not match its runs", scen.id),
             ));
         }
-        if recomputed.max_wall_ms - recomputed.min_wall_ms > HIGH_VARIANCE_MIN_SPREAD_MS {
-            max_cv = max_cv.max(recomputed.cv);
-        }
+        noisy |= is_noisy(&recomputed);
     }
 
     let env = &result.environment;
@@ -332,7 +342,7 @@ pub fn validate_result(result: &BenchResult, registry: &Registry) -> Result<Flag
     if env.virtualization.is_some() {
         flags.push(Flag::Virtualized);
     }
-    if max_cv > HIGH_CV {
+    if noisy {
         flags.push(Flag::HighVariance);
     }
     Ok(flags)

@@ -18,7 +18,7 @@ Each suite has five scenarios:
 
 Incremental scenarios append a line such as `// benchpress 2` to the touched file, so both cargo and rustc's incremental cache see a real change. The CLI restores the original file after every run, including after Ctrl-C.
 
-Each scenario runs three times (the `[runs]` table in the manifest). The quick suite also runs one unmeasured warmup build first. The CLI waits 10 seconds between runs by default (`--cooldown`).
+Each scenario runs three times (the `[runs]` table in the manifest). The quick suite also runs one unmeasured warmup build first. The CLI waits 10 seconds between runs by default (`--cooldown`), then flushes pending disk writes so the previous build's output is not written back during the next measurement.
 
 ## Isolation
 
@@ -36,7 +36,7 @@ The summary for a scenario is the median wall time with the minimum, maximum and
 
 ## Flags
 
-The server accepts results taken in poor conditions but marks them. Charts and rankings leave flagged results out unless you tick "Include flagged".
+The server accepts results taken in poor conditions but marks them. Charts and rankings leave flagged results out unless you tick "Include flagged". High variance is the exception: only the noisy scenarios are left out, and the result's steady scenarios still count.
 
 | Flag | When |
 | --- | --- |
@@ -44,7 +44,7 @@ The server accepts results taken in poor conditions but marks them. Charts and r
 | Low power | low power mode or a power-saving profile was active |
 | Virtualized | the CLI detected a virtual machine or container |
 | High variance | a scenario's coefficient of variation is above 10% and its slowest run is more than 100 ms slower than its fastest |
-| Outlier | a scenario's median is more than 1.5 times faster or slower than the median of at least four other unflagged results with the same suite version, CPU family, RAM size and OS, and at least two thirds of those results lie within 1.5 times of the peers' median. The server recomputes this flag whenever results change and never stores it, so the result rejoins comparisons once enough results agree with it |
+| Outlier | a scenario's median is more than 1.5 times faster or slower than the median of at least four other unflagged results with the same suite version, CPU family, RAM size and OS (scenarios with high variance are left out on both sides), and at least two thirds of those results lie within 1.5 times of the peers' median. The server recomputes this flag whenever results change and never stores it, so the result rejoins comparisons once enough results agree with it |
 
 The server stores the other flags and recomputes them from the raw results each time it starts, so a changed rule also applies to results already published.
 

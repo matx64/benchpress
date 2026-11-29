@@ -5,7 +5,7 @@ use crate::format::{bytes, percent};
 use crate::hardware;
 use crate::result::{BenchResult, ScenarioResult, Thermal};
 use crate::suite::scenario_label;
-use crate::validate::Flag;
+use crate::validate::{Flag, is_noisy};
 
 /// Plain-language observations backed by the measurements.
 pub fn hints(result: &BenchResult, flags: &[Flag]) -> Vec<String> {
@@ -88,7 +88,19 @@ pub fn hints(result: &BenchResult, flags: &[Flag]) -> Vec<String> {
             Flag::Battery => "Running on battery: results flagged and excluded from comparisons.".into(),
             Flag::LowPower => "Low power mode was on: results flagged and excluded from comparisons.".into(),
             Flag::Virtualized => "Running in a virtual machine or container: results flagged and excluded from comparisons.".into(),
-            Flag::HighVariance => "Run times varied by more than 10% and 100 ms: close other apps and keep the machine idle for steadier numbers.".into(),
+            Flag::HighVariance => {
+                let noisy: Vec<String> = result
+                    .scenarios
+                    .iter()
+                    .filter(|s| is_noisy(&s.summary))
+                    .map(|s| scenario_label(&s.id).to_lowercase())
+                    .collect();
+                format!(
+                    "Run times of {} varied by more than 10% and 100 ms, so {} left out of comparisons: close other apps and keep the machine idle for steadier numbers.",
+                    noisy.join(", "),
+                    if noisy.len() == 1 { "it is" } else { "they are" }
+                )
+            }
             Flag::Outlier => "Far from other results of this configuration: held back from comparisons until more results agree.".into(),
         });
     }

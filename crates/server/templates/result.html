@@ -17,7 +17,7 @@
 {% if flags %}
 <section class="section" aria-labelledby="flags-title">
   <h2 id="flags-title">Flagged</h2>
-  <p class="muted mt-3">Flagged results are kept but left out of comparisons unless you include them.</p>
+  <p class="muted mt-3">Flagged results, or the flagged scenarios of a result, are kept but left out of comparisons unless you include them.</p>
   <ul class="hints flags mt-5">{% for f in flags %}<li>{{ f.text }}</li>{% endfor %}</ul>
 </section>
 {% endif %}
