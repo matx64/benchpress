@@ -28,7 +28,7 @@ pub async fn open(path: &str) -> Result<SqlitePool> {
 
 /// Recompute stored flags from each result's raw JSON, so a changed rule applies to old results.
 pub async fn reflag(pool: &SqlitePool, registry: &benchpress_core::Registry) -> Result<u64> {
-    let rows = sqlx::query("SELECT id, flags, raw_json FROM results")
+    let rows = sqlx::query("SELECT id, flags, excluded, raw_json FROM results")
         .fetch_all(pool)
         .await?;
     let mut changed = 0;
@@ -41,10 +41,12 @@ pub async fn reflag(pool: &SqlitePool, registry: &benchpress_core::Registry) -> 
         };
         let names: Vec<&str> = flags.iter().map(|f| f.as_str()).collect();
         let names = serde_json::to_string(&names)?;
-        if names != row.get::<&str, _>("flags") {
+        let excluded = flags.iter().any(|f| f.excludes_result());
+        if names != row.get::<&str, _>("flags") || excluded != (row.get::<i64, _>("excluded") != 0)
+        {
             sqlx::query("UPDATE results SET flags = ?, excluded = ? WHERE id = ?")
                 .bind(&names)
-                .bind(i64::from(!flags.is_empty()))
+                .bind(i64::from(excluded))
                 .bind(row.get::<&str, _>("id"))
                 .execute(pool)
                 .await?;
@@ -117,7 +119,7 @@ pub async fn insert(
     .bind(env.power.low_power_mode.map(i64::from))
     .bind(i64::from(env.virtualization.is_some()))
     .bind(serde_json::to_string(&flag_names)?)
-    .bind(i64::from(!flags.is_empty()))
+    .bind(i64::from(flags.iter().any(|f| f.excludes_result())))
     .bind(serde_json::to_string(r)?)
     .execute(&mut *tx)
     .await;
@@ -236,6 +238,18 @@ pub struct ScenarioRow {
     pub cpu_util: Option<f64>,
     pub peak_mem_delta: Option<u64>,
     pub peak_swap: Option<u64>,
+}
+
+impl ScenarioRow {
+    /// Whether the runs varied too much for this scenario to count in aggregates.
+    pub fn noisy(&self) -> bool {
+        benchpress_core::validate::is_noisy(&benchpress_core::result::Summary {
+            median_wall_ms: self.median_wall_ms,
+            min_wall_ms: self.min_wall_ms,
+            max_wall_ms: self.max_wall_ms,
+            cv: self.cv,
+        })
+    }
 }
 
 impl ResultRow {

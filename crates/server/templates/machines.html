@@ -35,7 +35,7 @@
 {% if q.cpu %}<p class="muted">Showing {{ q.cpu }} only. <a href="/machines?suite={{ suite.key|urlencode }}&amp;scenario={{ scenario|urlencode }}">Show all CPUs</a></p>{% endif %}
 
 {% if rows %}
-<p class="muted"><small>{{ count }} configuration{{ "" if count == 1 else "s" }} from {{ results }} result{{ "" if results == 1 else "s" }}{% if not q.flagged %}, flagged results excluded{% endif %}.</small></p>
+<p class="muted"><small>{{ count }} configuration{{ "" if count == 1 else "s" }} from {{ results }} result{{ "" if results == 1 else "s" }}{% if hidden %}, {{ hidden }} flagged hidden. <a href="{{ flagged_href }}">Include flagged</a>{% elif not q.flagged %}, flagged results excluded.{% else %}.{% endif %}</small></p>
 <table class="data stack-sm sm-4 mt-3">
   <caption class="sr-only">Configurations for {{ suite.project }}, {{ scenario_label|lower }}</caption>
   <thead><tr>
@@ -66,6 +66,26 @@
   {% if page.next %}<a href="{{ page.next }}">Next</a>{% endif %}
 </nav>
 {% endif %}
+{% if results_list %}
+<h2 class="mt-7">Results</h2>
+{% if results_total > results_list|length %}<p class="muted"><small>Newest {{ results_list|length }} of {{ results_total }}.</small></p>{% endif %}
+<table class="data stack-sm sm-3 mt-3">
+  <caption class="sr-only">Results for {{ q.cpu }}, {{ scenario_label|lower }}</caption>
+  <thead><tr><th scope="col">Machine</th><th scope="col">OS</th><th scope="col">Date</th><th scope="col" class="r">{{ scenario_label }}</th></tr></thead>
+  <tbody>
+  {% for r in results_list %}
+    <tr>
+      <td class="strong full"><a href="/r/{{ r.id }}">{{ r.machine }}</a>{% if r.flagged %} <span class="flag">flagged</span>{% endif %}</td>
+      <td data-label="OS">{{ r.os }}</td>
+      <td class="num" data-label="Date">{{ r.date }}</td>
+      <td class="r num strong" data-label="{{ scenario_label }}">{{ r.time }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% elif hidden %}
+<div class="empty"><strong>Only flagged results here.</strong>{{ hidden }} result{{ "" if hidden == 1 else "s" }} for this filter {{ "is" if hidden == 1 else "are" }} flagged and left out of rankings. <a href="{{ flagged_href }}">Include flagged</a></div>
 {% else %}
 <div class="empty"><strong>No results for this filter yet.</strong>Run benchpress on a machine like this and be the first. <a href="/start">Run benchpress</a></div>
 {% endif %}

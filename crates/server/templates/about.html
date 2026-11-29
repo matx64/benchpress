@@ -11,7 +11,7 @@
   <li>Fetches dependencies once, untimed. Every measured command then runs with <code>--offline</code>, so the network never affects a result.</li>
   <li>Runs every command from an empty environment plus a short allowlist. <code>RUSTC_WRAPPER</code> (sccache), <code>RUSTFLAGS</code>, custom linkers and other shell settings are ignored, and the run refuses to start if any cargo config file sits above the build directory.</li>
   <li>Clean scenarios delete the target directory before each run. Incremental scenarios append a comment to one source file before each run and restore it afterwards.</li>
-  <li>Rests between runs (10 seconds by default) and records thermal state where the OS reports it.</li>
+  <li>Rests between runs (10 seconds by default), flushes pending disk writes before each run, and records thermal state where the OS reports it.</li>
 </ul>
 
 <h2>What is measured</h2>
@@ -19,12 +19,12 @@
   <li><strong>Wall time</strong> from spawning cargo to its exit. Each scenario runs three times; results show the median.</li>
   <li><strong>CPU time</strong> of cargo and every rustc it starts, from the kernel's child resource usage.</li>
   <li><strong>Memory</strong>: system memory and swap sampled every 250 ms, reported as the peak above the level before the run. On Linux, memory pressure (PSI) too.</li>
-  <li><strong>Variation</strong>: the coefficient of variation across runs. Above 10%, with more than 100 ms between the slowest and fastest run, the result is flagged.</li>
+  <li><strong>Variation</strong>: the coefficient of variation across runs. Above 10%, with more than 100 ms between the slowest and fastest run, the result is flagged and that scenario is left out of rankings.</li>
 </ul>
 <p>macOS scans new executables such as build scripts and proc-macros, which slows Rust builds. Adding your terminal under System Settings → Privacy &amp; Security → Developer Tools avoids it. Benchpress cannot read that setting without privileges, so it records it as unknown.</p>
 
 <h2>Flags</h2>
-<p>Flagged results are accepted and shown, but left out of rankings and aggregates unless you include them.</p>
+<p>Flagged results are accepted and shown, but left out of rankings and aggregates unless you include them. High variance leaves out only the noisy scenarios; the others still count.</p>
 <ul>{% for f in flags %}<li>{{ f.text }}</li>{% endfor %}</ul>
 
 <h2>Can results be faked?</h2>
