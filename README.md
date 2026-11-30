@@ -39,7 +39,7 @@ curl -fsSL https://benchpress.matx.dev/run | sh -s -- run quick
 | `standard` | rust-analyzer 2026-11-16 | 8 to 30 minutes | 8 GB |
 | `heavy` | nushell 0.117.0 | 20 to 90 minutes | 14 GB |
 
-Each suite runs five scenarios three times: a clean debug build, a clean release build, `cargo check`, and two incremental rebuilds after editing a leaf crate and a core crate. The report shows the median of each. [docs/methodology.md](docs/methodology.md) explains what is measured and how the site compares results.
+Each suite runs five scenarios: a clean debug build, a clean release build and `cargo check` three times each, and two incremental rebuilds five times each, after adding a function to a leaf crate and to a core crate. The report shows the median of each. [docs/methodology.md](docs/methodology.md) explains what is measured and how the site compares results.
 
 ## Commands
 

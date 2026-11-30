@@ -167,6 +167,29 @@ pub enum ScenarioKind {
     Incremental,
 }
 
+/// What an incremental scenario changes in its `touch` file before each run.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Edit {
+    /// Append a comment: cargo rebuilds, but rustc finds no code change.
+    #[default]
+    Comment,
+    /// Append a new public function: a real code and API change.
+    Function,
+}
+
+impl Edit {
+    /// Text appended before run `n`.
+    pub fn text(self, n: u32) -> String {
+        match self {
+            Edit::Comment => format!("// benchpress {n}\n"),
+            Edit::Function => format!(
+                "\n#[doc(hidden)]\n#[allow(dead_code)]\npub fn benchpress_edit_{n}() -> u64 {{\n    {n}\n}}\n"
+            ),
+        }
+    }
+}
+
 /// One measured cargo invocation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -183,6 +206,12 @@ pub struct Scenario {
     /// Plausibility floor for a single run's wall time.
     #[serde(default = "default_min_wall_ms")]
     pub min_wall_ms: u64,
+    /// Change made to `touch` before each incremental run.
+    #[serde(default)]
+    pub edit: Edit,
+    /// Measured runs for this scenario, overriding `[runs] count`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runs: Option<u32>,
 }
 
 fn default_min_wall_ms() -> u64 {
@@ -193,6 +222,11 @@ impl Scenario {
     /// Sentence-case label derived from the id, e.g. `clean-release` → `Clean release`.
     pub fn label(&self) -> String {
         scenario_label(&self.id)
+    }
+
+    /// Measured runs required for this scenario.
+    pub fn run_count(&self, defaults: &Runs) -> u32 {
+        self.runs.unwrap_or(defaults.count)
     }
 }
 
@@ -318,6 +352,12 @@ impl SuiteManifest {
             if s.args.is_empty() {
                 return invalid(format!("scenario `{}` has no args", s.id));
             }
+            if s.runs == Some(0) {
+                return invalid(format!("scenario `{}` runs must be at least 1", s.id));
+            }
+            if s.kind == ScenarioKind::Clean && s.edit != Edit::Comment {
+                return invalid(format!("clean scenario `{}` must not set `edit`", s.id));
+            }
             match (s.kind, &s.touch) {
                 (ScenarioKind::Incremental, None) => {
                     return invalid(format!("incremental scenario `{}` needs `touch`", s.id));
@@ -373,6 +413,16 @@ mod tests {
                 "duplicate id",
                 "id = \"incremental-core\"",
                 "id = \"incremental-leaf\"",
+            ),
+            (
+                "zero runs",
+                "touch = \"crates/core/main.rs\"\n",
+                "touch = \"crates/core/main.rs\"\nruns = 0\n",
+            ),
+            (
+                "edit on clean",
+                "id = \"check\"\n",
+                "id = \"check\"\nedit = \"function\"\n",
             ),
             (
                 "non-github",

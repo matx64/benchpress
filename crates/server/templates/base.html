@@ -39,7 +39,7 @@
     <a class="brand" href="/" aria-label="Benchpress home">{{ lockup }}</a>
     <nav id="site-nav" class="site-nav" aria-label="Main">
       <a href="/machines"{% if nav == "machines" %} aria-current="page"{% endif %}>Machines</a>
-      <a href="/insights/memory"{% if nav == "insights" %} aria-current="page"{% endif %}>Insights</a>
+      <a href="/insights/edit-loop"{% if nav == "insights" %} aria-current="page"{% endif %}>Insights</a>
       <a href="/compare"{% if nav == "compare" %} aria-current="page"{% endif %}>Compare</a>
       <a href="/suites"{% if nav == "suites" %} aria-current="page"{% endif %}>Suites</a>
       <a href="/about"{% if nav == "about" %} aria-current="page"{% endif %}>About</a>
@@ -62,8 +62,8 @@
     <nav class="footer-col" aria-label="Explore">
       <h2>Explore</h2>
       <a href="/machines">Machines</a>
-      <a href="/insights/memory">Does more RAM help?</a>
-      <a href="/insights/cores">Do more cores help?</a>
+      <a href="/insights/edit-loop">Clean builds vs the edit loop</a>
+      <a href="/insights/parallelism">How many cores each build uses</a>
       <a href="/compare">Compare two results</a>
     </nav>
     <nav class="footer-col" aria-label="Project">

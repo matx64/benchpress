@@ -311,7 +311,7 @@ pub fn generate(count: usize) -> Vec<(BenchResult, Flags)> {
                     0.62 + rng.next() * 0.3
                 };
                 let runs: Vec<Run> =
-                    (0..manifest.runs.count)
+                    (0..sc.run_count(&manifest.runs))
                         .map(|_| {
                             let wall = (mean * (0.985 + rng.next() * 0.03)) as u64;
                             let cpu = wall as f64 * f64::from(m.logical) * util;
@@ -390,11 +390,13 @@ pub fn generate(count: usize) -> Vec<(BenchResult, Flags)> {
                     efficiency_cores: m.pe.map(|p| p.1),
                     base_mhz: None,
                     max_mhz: None,
+                    l3_cache_bytes: None,
                 },
                 memory: Memory {
                     total_bytes,
                     swap_total_bytes: Some(8 << 30),
                     unified: mac,
+                    ..Memory::default()
                 },
                 storage: Storage {
                     kind: Some("nvme".into()),
@@ -426,6 +428,7 @@ pub fn generate(count: usize) -> Vec<(BenchResult, Flags)> {
                 }),
                 linux: (!mac).then(|| LinuxEnv {
                     governor: Some("powersave".into()),
+                    energy_preference: Some("balance_performance".into()),
                     psi_available: true,
                 }),
                 overrides_cleared: Vec::new(),

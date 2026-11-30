@@ -198,10 +198,8 @@ impl Snapshot {
                     .map(|s| s.median_wall_ms)
                     .collect();
                 medians.sort_unstable();
-                let mut families: Vec<String> = rows
-                    .iter()
-                    .filter_map(|r| r.machine_family.clone())
-                    .collect();
+                let mut families: Vec<String> =
+                    rows.iter().filter_map(|r| r.machine_name()).collect();
                 families.sort();
                 families.dedup();
                 let swapped = rows
@@ -230,6 +228,104 @@ impl Snapshot {
     /// Result by id.
     pub fn row(&self, id: &str) -> Option<&ResultRow> {
         self.rows.iter().find(|r| r.id == id)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Cell {
+    pub median_ms: u64,
+    pub busy_threads: Option<f64>,
+}
+
+#[derive(Debug, Clone)]
+pub struct MatrixRow {
+    pub key: ConfigKey,
+    pub n: usize,
+    pub logical_cores: Option<u32>,
+    pub cells: Vec<Option<Cell>>,
+}
+
+fn median_f64(mut v: Vec<f64>) -> Option<f64> {
+    if v.is_empty() {
+        return None;
+    }
+    v.sort_by(f64::total_cmp);
+    let n = v.len();
+    Some(if n % 2 == 1 {
+        v[n / 2]
+    } else {
+        f64::midpoint(v[n / 2 - 1], v[n / 2])
+    })
+}
+
+impl Snapshot {
+    pub fn matrix(&self, suite: &str, version: u32, scenarios: &[&str]) -> Vec<MatrixRow> {
+        let filter = Filter::default();
+        let mut groups: BTreeMap<ConfigKey, Vec<&ResultRow>> = BTreeMap::new();
+        for r in self
+            .rows
+            .iter()
+            .filter(|r| r.suite_id == suite && r.suite_version == version && filter.matches(r))
+        {
+            groups
+                .entry(ConfigKey {
+                    cpu_family: r.cpu_family.clone(),
+                    mem_gb: r.mem_gb,
+                    os_name: r.os_name.clone(),
+                })
+                .or_default()
+                .push(r);
+        }
+        let mut out: Vec<MatrixRow> = groups
+            .into_iter()
+            .map(|(key, rows)| {
+                let logical_cores = mode(rows.iter().filter_map(|r| r.logical_cores));
+                let cells = scenarios
+                    .iter()
+                    .map(|sc| {
+                        let steady: Vec<(&ResultRow, &crate::db::ScenarioRow)> = rows
+                            .iter()
+                            .filter_map(|r| r.scenario(sc).filter(|s| !s.noisy()).map(|s| (*r, s)))
+                            .collect();
+                        if steady.is_empty() {
+                            return None;
+                        }
+                        let mut medians: Vec<u64> =
+                            steady.iter().map(|(_, s)| s.median_wall_ms).collect();
+                        medians.sort_unstable();
+                        let busy = median_f64(
+                            steady
+                                .iter()
+                                .filter_map(|(r, s)| {
+                                    Some(s.cpu_util? * f64::from(r.logical_cores?))
+                                })
+                                .collect(),
+                        );
+                        Some(Cell {
+                            median_ms: percentile(&medians, 0.5),
+                            busy_threads: busy,
+                        })
+                    })
+                    .collect();
+                MatrixRow {
+                    key,
+                    n: rows.len(),
+                    logical_cores,
+                    cells,
+                }
+            })
+            .collect();
+        out.sort_by_key(|r| {
+            (
+                r.cells.iter().position(Option::is_none).is_some(),
+                r.cells
+                    .first()
+                    .copied()
+                    .flatten()
+                    .map_or(u64::MAX, |c| c.median_ms),
+            )
+        });
+        out
     }
 }
 

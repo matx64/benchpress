@@ -43,6 +43,8 @@ Workflows run only when you publish a GitHub release, so pushes to `main` cost n
 4. marks the release as latest, unless you published it as a pre-release;
 5. calls `.github/workflows/deploy.yml`.
 
+The server rejects result fields it does not know, and step 4 runs before the deploy. When a release adds fields to the result document, a client from it cannot publish until the deploy finishes. Deploy the server first by hand (`fly deploy`) when that window matters. Rolling the server back past such a release breaks the pages of results stored with the new fields, because the older server cannot read them.
+
 Every release that is not a pre-release ends up as latest, even if you unticked "Set as the latest release". Releases run one at a time. If the tag check or CI fails, the release stays a pre-release without archives. Fix the problem, delete the release and its tag, and publish again.
 
 Deploy runs `fly deploy --remote-only`, which builds `Dockerfile` on Fly's builders and rolls the machine. You can also start it by hand from the Actions tab, or run `fly deploy` locally. It needs the repository secret `FLY_API_TOKEN`, created with `fly tokens create deploy --app benchpress-matx`.

@@ -9,7 +9,6 @@ use axum::body::Bytes;
 use benchpress_core::Registry;
 use benchpress_core::Tier;
 use benchpress_core::format::duration_ms;
-use benchpress_core::hardware::{cpu_family, memory_bucket};
 use benchpress_core::suite::scenario_label;
 
 use crate::charts::esc;
@@ -101,18 +100,7 @@ pub fn render(registry: &Registry, snap: &Snapshot, stored: &Stored) -> Result<V
         Tier::Standard => ("#B4BAC0", 24),
         Tier::Heavy => ("#F1F2EE", 32),
     };
-    let machine = [
-        r.hardware.machine.family.clone(),
-        Some(cpu_family(&r.hardware.cpu.brand)),
-        Some(format!(
-            "{} GB",
-            memory_bucket(r.hardware.memory.total_bytes)
-        )),
-    ]
-    .into_iter()
-    .flatten()
-    .collect::<Vec<_>>()
-    .join(", ");
+    let machine = r.machine_parts().join(", ");
     let max = others
         .iter()
         .copied()

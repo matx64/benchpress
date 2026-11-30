@@ -180,22 +180,12 @@
   .chart .tick { font-size: 12px; }
   .chart .axis { font-size: 13px; fill: var(--bp-text); }
   .chart-scroll { overflow-x: auto; }
-  .scatter { min-width: 520px; width: 100%; max-width: 880px; }
-  .legend { list-style: none; padding: 0; display: flex; gap: var(--bp-space-5); flex-wrap: wrap; font-size: var(--bp-size-xs); color: var(--bp-text-muted); margin-top: var(--bp-space-3); }
-  .legend li { display: inline-flex; align-items: center; gap: var(--bp-space-2); }
-  .legend svg { width: 14px; height: 14px; }
 
   .dot-strip { width: 100%; height: auto; overflow: visible; }
   .dot-strip .tick { font-size: 12px; }
   .you-dot { animation: slide-in calc(var(--bp-duration) * 5) var(--bp-ease) both; }
   @keyframes slide-in { from { transform: translateX(var(--from)); opacity: 0.4; } }
 
-  .multiples { display: grid; gap: var(--bp-space-6) var(--bp-space-5); grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
-  .multiple { margin: 0; }
-  .multiple figcaption { font-weight: var(--bp-weight-strong); font-size: var(--bp-size-sm); margin-bottom: var(--bp-space-2); }
-  .multiple figcaption a { text-decoration: none; }
-  .multiple svg text { fill: var(--bp-text-muted); font-size: 11px; font-family: var(--bp-font); font-variant-numeric: tabular-nums; }
-  .multiple svg .value { fill: var(--bp-text); font-weight: 600; }
 
   .mirrored-head, .mirrored-row { display: grid; grid-template-columns: minmax(7rem, 12rem) minmax(0, 1fr) minmax(0, 1fr); gap: var(--bp-space-3); align-items: center; }
   .mirrored-head { font-size: var(--bp-size-xs); color: var(--bp-text-muted); padding-bottom: var(--bp-space-2); border-bottom: 1px solid var(--bp-line); }
@@ -303,7 +293,8 @@
   .compare-summary { font-size: clamp(var(--bp-size-md), 2.6vw, var(--bp-size-xl)); max-width: 40ch; margin-block: var(--bp-space-5) var(--bp-space-7); }
   .faster { color: var(--bp-positive); }
   .slower { color: var(--bp-negative); }
-  .swap-bar { height: 10px; width: 100%; max-width: 240px; }
+  .cell-bar { display: block; height: 6px; width: 100%; max-width: 160px; margin-top: var(--bp-space-1); }
+  .insight-lede { font-size: var(--bp-size-md); max-width: 60ch; }
   .prose { max-width: var(--bp-measure); }
   .prose h2 { margin-top: var(--bp-space-7); margin-bottom: var(--bp-space-3); }
   .prose p, .prose ul { margin-top: var(--bp-space-3); }

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block main %}
+{% include "insights_nav.html" %}
+<h1 class="display title">How many cores each build uses</h1>
+<p class="lede">Total CPU time divided by wall time gives the number of hardware threads a build kept busy on average. Where that number stays far below the thread count, adding threads does little for that build; per-core speed decides more of the time. Two SMT threads share one core, so a build can keep every core working at about half the thread count.</p>
+{% if summary %}<p class="insight-lede mt-5">{{ summary }}</p>{% endif %}
+<section class="section" aria-labelledby="threads-title">
+  <h2 id="threads-title">Threads busy on average</h2>
+  <p class="muted mt-3">{{ suite.project }}, {{ suite.display_name|lower }} suite. Bars show the share of the machine's hardware threads in use.</p>
+  {% if rows %}
+  <div class="chart-scroll mt-5">
+  <table class="data stack-sm sm-3">
+    <thead><tr><th scope="col">Configuration</th><th scope="col" class="r">Threads</th>{% for s in scenarios %}<th scope="col">{{ s }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for r in rows %}
+      <tr>
+        <td class="strong full"><a href="{{ r.href }}">{{ r.label }}</a></td>
+        <td class="r num" data-label="Threads">{{ r.threads or "–" }}</td>
+        {% for c in r.cells %}<td class="num" data-label="{{ scenarios[loop.index0] }}">{% if c %}<span title="{{ scenarios[loop.index0] }}: {{ c.busy }} threads busy, {{ c.share }} of the machine">{{ c.busy }} <small class="muted">{{ c.share }}</small></span><svg class="cell-bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="6" rx="2" fill="var(--bp-surface-raised)"/><rect width="{{ c.w }}" height="6" rx="2" fill="var(--bp-chart-bar)"/></svg>{% else %}<span class="muted">–</span>{% endif %}</td>{% endfor %}
+      </tr>
+    {% endfor %}</tbody>
+  </table>
+  </div>
+  {% else %}
+  <div class="empty mt-5"><strong>No results for this suite yet.</strong>Run benchpress and publish to add the first configuration.</div>
+  {% endif %}
+</section>
+<section class="section" aria-labelledby="mem-title">
+  <h2 id="mem-title">Memory each build needs</h2>
+  <p class="muted mt-3">Peak system memory in use above the level before the build, across all unflagged results. Swap counts results that pushed more than 256 MB into swap.</p>
+  {% if memory %}
+  <table class="data stack-sm sm-3 mt-5">
+    <thead><tr><th scope="col">Scenario</th><th scope="col" class="r">Median peak</th><th scope="col" class="r">Highest peak</th><th scope="col" class="r">Used swap</th></tr></thead>
+    <tbody>{% for s in memory %}
+      <tr><td class="strong full">{{ s.label }}</td><td class="r num" data-label="Median peak">{{ s.median }}</td><td class="r num" data-label="Highest peak">{{ s.max }}</td><td class="r num" data-label="Used swap">{{ s.swapped }} of {{ s.n }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% else %}<div class="empty mt-5"><strong>No results yet.</strong></div>{% endif %}
+</section>
+{% endblock %}

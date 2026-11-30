@@ -6,10 +6,10 @@
   <p class="eyebrow">{{ tier(suite.tier) }} <span>{{ suite.project }} · {{ headline }} build</span></p>
   <h1 id="result-time" class="display result-time num">{{ time }}</h1>
   <p class="result-machine">{{ machine }}</p>
-  <p class="muted">{{ os }} · published {{ date }} · median of {{ suite.runs }} runs</p>
+  <p class="muted">{{ os }} · published {{ date }} · median of {{ suite.runs }} runs per scenario</p>
 </section>
 
-<section class="strip-wrap" aria-label="This result among all results">
+<section class="strip-wrap" aria-label="This result among other configurations">
   {{ strip|safe }}
   <p><span class="you-key"><svg aria-hidden="true"><use href="#you"/></svg>This result.</span> {{ comparison }}</p>
 </section>
@@ -25,7 +25,7 @@
 <section class="section" aria-labelledby="scen-title">
   <div class="section-head"><h2 id="scen-title">Scenarios</h2><a href="/compare?a={{ id }}">Compare with…</a></div>
   <table class="data stack-sm sm-3">
-    <thead><tr><th scope="col">Scenario</th><th scope="col" class="r">Median</th><th scope="col" class="r">Range</th><th scope="col" class="r">Variation</th><th scope="col" class="r">CPU used</th><th scope="col" class="r">Peak memory</th><th scope="col" class="r">Swap</th></tr></thead>
+    <thead><tr><th scope="col">Scenario</th><th scope="col" class="r">Median</th><th scope="col" class="r">Range</th><th scope="col" class="r">Variation</th><th scope="col" class="r">Threads busy</th><th scope="col" class="r">Peak memory</th><th scope="col" class="r">Swap</th></tr></thead>
     <tbody>
     {% for s in scenarios %}
       <tr>
@@ -33,14 +33,14 @@
         <td class="r num strong" data-label="Median">{{ s.median }}</td>
         <td class="r num" data-label="Range" title="Runs: {{ s.runs }}">{{ s.min }} to {{ s.max }}</td>
         <td class="r num" data-label="Variation">{{ s.cv }}</td>
-        <td class="r num" data-label="CPU">{{ s.cpu or "–" }}</td>
+        <td class="r num" data-label="Threads busy">{{ s.threads or "–" }}</td>
         <td class="r num" data-label="Memory">+{{ s.mem }}</td>
         <td class="r num" data-label="Swap">{{ s.swap or "none" }}</td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
-  <p class="muted mt-3"><small>CPU used is total CPU time divided by wall time times logical cores. Peak memory is system memory in use above the level before each run.</small></p>
+  <p class="muted mt-3"><small>Threads busy is total CPU time divided by wall time: how many hardware threads the build kept working on average. Peak memory is system memory in use above the level before each run.</small></p>
 </section>
 
 {% if hints %}

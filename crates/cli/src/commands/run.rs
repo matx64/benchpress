@@ -94,23 +94,20 @@ pub fn execute(args: &Args) -> Result<()> {
     };
     let workdir = runner::preflight(&suite, &opts, probe.as_ref(), &stamp)?;
     let hw = probe.hardware(&workdir);
-    let machine = format!(
-        "{} · {} cores · {} GB",
-        hw.machine
-            .family
-            .clone()
-            .unwrap_or_else(|| benchpress_core::hardware::cpu_family(&hw.cpu.brand)),
-        hw.cpu.logical_cores,
-        benchpress_core::hardware::memory_bucket(hw.memory.total_bytes)
+    let name = benchpress_core::hardware::machine_name(
+        hw.machine.vendor.as_deref(),
+        hw.machine.family.as_deref(),
+        hw.machine.form_factor.as_deref(),
     );
-    let machine = if hw.machine.family.is_some() {
-        format!(
-            "{machine} · {}",
-            benchpress_core::hardware::cpu_family(&hw.cpu.brand)
-        )
-    } else {
-        machine
-    };
+    let machine = name
+        .into_iter()
+        .chain([
+            benchpress_core::hardware::cpu_family(&hw.cpu.brand),
+            format!("{} threads", hw.cpu.logical_cores),
+            benchpress_core::hardware::memory_label(&hw.memory),
+        ])
+        .collect::<Vec<_>>()
+        .join(" · ");
     report::header(&suite, &machine);
     let est = suite.manifest.requirements.estimated_minutes;
     output::field(

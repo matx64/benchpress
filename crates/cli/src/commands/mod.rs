@@ -119,12 +119,12 @@ pub fn doctor() -> Result<()> {
     if let (Some(pc), Some(ec)) = (hw.cpu.performance_cores, hw.cpu.efficiency_cores) {
         output::field("Cores", format!("{pc} performance, {ec} efficiency"));
     }
+    if let Some(l3) = hw.cpu.l3_cache_bytes {
+        output::field("Cache", benchpress_core::hardware::cache_label(l3));
+    }
     output::field(
         "Memory",
-        format!(
-            "{} GB",
-            benchpress_core::hardware::memory_bucket(hw.memory.total_bytes)
-        ),
+        benchpress_core::hardware::memory_label(&hw.memory),
     );
     output::field(
         "Machine",
@@ -206,7 +206,19 @@ pub fn doctor() -> Result<()> {
     if let Some(linux) = &env.linux
         && let Some(g) = &linux.governor
     {
-        output::field("Governor", g.clone());
+        output::field(
+            "Governor",
+            match &linux.energy_preference {
+                Some(e) => format!("{g}, {e}"),
+                None => g.clone(),
+            },
+        );
+    }
+    if benchpress_core::hardware::single_module(&hw.memory) {
+        output::field(
+            "Channels",
+            bad("one memory module installed: memory runs on a single channel"),
+        );
     }
     if cfg!(target_os = "macos") {
         output::blank();

@@ -19,8 +19,8 @@ use minijinja::Value;
 use serde_json::{Map, json};
 use sha2::{Digest, Sha256};
 
-use crate::charts::{self, Bar, Mirrored, Panel, Point};
-use crate::stats::{ConfigKey, ConfigStats, Filter, Snapshot};
+use crate::charts::{self, Bar, Mirrored};
+use crate::stats::{self, ConfigKey, ConfigStats, Filter, Snapshot};
 use crate::{AppState, assets, db, og};
 
 type Q = Query<HashMap<String, String>>;
@@ -37,8 +37,10 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/r/{id}", get(result))
         .route("/r/{id}/og.png", get(og_image))
         .route("/compare", get(compare))
-        .route("/insights/memory", get(insights_memory))
-        .route("/insights/cores", get(insights_cores))
+        .route("/insights/edit-loop", get(insights_edit_loop))
+        .route("/insights/parallelism", get(insights_parallelism))
+        .route("/insights/memory", get(moved("/insights/parallelism")))
+        .route("/insights/cores", get(moved("/insights/parallelism")))
         .route("/suites", get(suites))
         .route("/about", get(about))
         .route("/start", get(start))
@@ -144,11 +146,21 @@ fn tier_json(t: Tier) -> serde_json::Value {
 
 fn suite_json(s: &RegisteredSuite, n: usize) -> serde_json::Value {
     let m = &s.manifest;
+    let counts = m.scenarios.iter().map(|sc| sc.run_count(&m.runs));
+    let (lo, hi) = (
+        counts.clone().min().unwrap_or(m.runs.count),
+        counts.max().unwrap_or(m.runs.count),
+    );
+    let runs = if lo == hi {
+        lo.to_string()
+    } else {
+        format!("{lo} to {hi}")
+    };
     json!({
         "id": m.id, "version": m.version, "key": m.key(), "tier": tier_json(m.tier), "display_name": m.display_name,
         "description": m.description, "project": m.project(), "repo": m.source.repo, "commit": m.source.commit,
         "commit_short": &m.source.commit[..7], "archive_url": m.source.archive_url(), "archive_sha256": m.source.archive_sha256,
-        "toolchain": m.toolchain.channel, "hash": s.hash, "runs": m.runs.count, "disk_gb": m.requirements.disk_gb,
+        "toolchain": m.toolchain.channel, "hash": s.hash, "runs": runs, "disk_gb": m.requirements.disk_gb,
         "minutes": format!("{} to {} minutes", m.requirements.estimated_minutes.min, m.requirements.estimated_minutes.max),
         "build_args": m.build.cargo_args().join(" "),
         "scenarios": m.scenarios.iter().map(|sc| json!({
@@ -220,7 +232,7 @@ fn latest_json(snap: &Snapshot, state: &AppState, limit: usize) -> Vec<serde_jso
             let s = r.scenario(HEADLINE).or(r.scenarios.first());
             json!({
                 "id": r.id,
-                "machine": ([r.machine_family.clone(), Some(r.cpu_family.clone()), Some(format!("{} GB", r.mem_gb))].into_iter().flatten().collect::<Vec<_>>().join(" · ")),
+                "machine": ([r.machine_name(), Some(r.cpu_family.clone()), Some(format!("{} GB", r.mem_gb))].into_iter().flatten().collect::<Vec<_>>().join(" · ")),
                 "os": r.os_name, "tier": suite.map(|s| tier_json(s.manifest.tier)),
                 "time": s.map(|s| duration_ms(s.median_wall_ms)), "scenario": s.map(|s| scenario_label(&s.scenario_id)),
                 "date": r.created_at.get(..10), "excluded": r.excluded || s.is_some_and(db::ScenarioRow::noisy),
@@ -449,7 +461,12 @@ async fn machines(
         "machines",
     );
     ctx.insert("suite".into(), suite_json(suite, suite_rows.len()));
-    ctx.insert("suites".into(), state.registry.all().map(|s| json!({"key": s.manifest.key(), "label": format!("{} · {}@{}", s.manifest.display_name, s.manifest.project(), s.manifest.version)})).collect::<Vec<_>>().into());
+    ctx.insert("suites".into(), state.registry.all().filter(|s| {
+        let k = &s.manifest;
+        k.key() == m.key()
+            || state.registry.latest(&k.id).is_some_and(|l| l.manifest.version == k.version)
+            || snap.rows.iter().any(|r| r.suite_id == k.id && r.suite_version == k.version)
+    }).map(|s| json!({"key": s.manifest.key(), "label": format!("{} · {}@{}", s.manifest.display_name, s.manifest.project(), s.manifest.version)})).collect::<Vec<_>>().into());
     ctx.insert("scenario".into(), scenario.clone().into());
     ctx.insert("scenario_label".into(), scenario_label(&scenario).into());
     ctx.insert(
@@ -486,7 +503,7 @@ async fn machines(
                     let s = r.scenario(&scenario);
                     json!({
                         "id": r.id, "date": r.created_at.get(..10),
-                        "machine": ([r.machine_family.clone(), Some(format!("{} GB", r.mem_gb))].into_iter().flatten().collect::<Vec<_>>().join(" · ")),
+                        "machine": r.machine_name().into_iter().chain([r.memory_label()]).collect::<Vec<_>>().join(" · "),
                         "os": r.os_name, "time": s.map(|s| duration_ms(s.median_wall_ms)),
                         "flagged": r.excluded || s.is_some_and(db::ScenarioRow::noisy),
                     })
@@ -589,39 +606,41 @@ async fn result(
     let this = r
         .scenario(&headline)
         .map_or(0, |s| s.summary.median_wall_ms);
+    let own = ConfigKey {
+        cpu_family: cpu_family(&r.hardware.cpu.brand),
+        mem_gb: memory_bucket(r.hardware.memory.total_bytes),
+        os_name: r.environment.os.name.clone(),
+    };
     let others: Vec<u64> = snap
-        .rows_for(&m.id, m.version, &headline, &Filter::default())
-        .filter(|row| row.id != stored.id)
-        .filter_map(|row| row.scenario(&headline).map(|s| s.median_wall_ms))
+        .configs(&m.id, m.version, &headline, &Filter::default())
+        .into_iter()
+        .filter(|c| c.key != own)
+        .map(|c| c.median)
         .collect();
     let slower = others.iter().filter(|v| **v > this).count();
     let comparison = if others.is_empty() {
-        "The first result for this suite. Others will appear here as they come in.".to_owned()
+        "No other configuration has run this suite yet. Others will appear here as they come in."
+            .to_owned()
     } else {
         format!(
-            "Faster than {} of {} other results for {} on {}.",
-            benchpress_core::format::percent(slower as f64 / others.len() as f64),
+            "Faster than {slower} of {} other configurations on {} {}, each counted once at its median.",
             others.len(),
             m.project(),
             scenario_label(&headline).to_lowercase()
         )
     };
     let strip = charts::dot_strip(
-        &format!("{} times for {}", scenario_label(&headline), m.project()),
+        &format!(
+            "{} times for {}, one dot per configuration",
+            scenario_label(&headline),
+            m.project()
+        ),
         &others,
         Some(this),
     );
     let cpu = &r.hardware.cpu;
     let mem = &r.hardware.memory;
-    let machine = [
-        r.hardware.machine.family.clone(),
-        Some(cpu_family(&cpu.brand)),
-        Some(format!("{} GB", memory_bucket(mem.total_bytes))),
-    ]
-    .into_iter()
-    .flatten()
-    .collect::<Vec<_>>()
-    .join(" · ");
+    let machine = r.machine_line();
     let scen: Vec<_> = r
         .scenarios
         .iter()
@@ -629,7 +648,8 @@ async fn result(
             json!({
                 "id": s.id, "label": scenario_label(&s.id), "median": duration_ms(s.summary.median_wall_ms),
                 "min": duration_ms(s.summary.min_wall_ms), "max": duration_ms(s.summary.max_wall_ms),
-                "cv": format!("{:.1}%", s.summary.cv * 100.0), "cpu": s.cpu_util().map(benchpress_core::format::percent),
+                "cv": format!("{:.1}%", s.summary.cv * 100.0),
+                "threads": s.cpu_util().map(|u| format!("{:.1} of {}", u * f64::from(cpu.logical_cores), cpu.logical_cores)),
                 "mem": benchpress_core::format::bytes(s.peak_mem_delta()),
                 "swap": (s.peak_swap_delta() > 0).then(|| benchpress_core::format::bytes(s.peak_swap_delta())),
                 "runs": s.runs.iter().map(|run| duration_ms(run.wall_ms)).collect::<Vec<_>>().join(", "),
@@ -650,28 +670,49 @@ async fn result(
     };
     let opt = |v: &Option<String>| v.clone().unwrap_or_else(|| "Unknown".into());
     let env = &r.environment;
-    let details = vec![
-        ("CPU", cpu.brand.clone()),
-        ("Cores", cores),
+    let hw_machine = &r.hardware.machine;
+    let mut details = vec![
         (
-            "Memory",
-            format!(
-                "{} GB{}",
-                memory_bucket(mem.total_bytes),
-                if mem.unified { " unified" } else { "" }
-            ),
+            "CPU",
+            [
+                Some(cpu.brand.clone()),
+                cpu.max_mhz
+                    .map(|mhz| format!("up to {:.1} GHz", f64::from(mhz) / 1000.0)),
+                cpu.l3_cache_bytes
+                    .map(benchpress_core::hardware::cache_label),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · "),
         ),
+        ("Cores", cores),
+        ("Memory", benchpress_core::hardware::memory_label(mem)),
         ("Machine", {
             let mut parts: Vec<String> = [
-                r.hardware.machine.vendor.clone(),
-                r.hardware.machine.family.clone(),
-                r.hardware.machine.model_id.clone(),
+                hw_machine
+                    .vendor
+                    .as_deref()
+                    .map(benchpress_core::hardware::tidy_vendor),
+                hw_machine.family.clone(),
+                hw_machine.model_id.clone(),
             ]
             .into_iter()
             .flatten()
             .collect();
             parts.dedup();
-            parts.join(" · ")
+            let board = benchpress_core::hardware::machine_name(
+                hw_machine.vendor.as_deref(),
+                hw_machine.family.as_deref(),
+                hw_machine.form_factor.as_deref(),
+            )
+            .is_none()
+                && hw_machine.family.is_some();
+            let mut s = parts.join(" · ");
+            if board {
+                s.push_str(" (motherboard)");
+            }
+            s
         }),
         (
             "Storage",
@@ -721,6 +762,19 @@ async fn result(
         ),
         ("Started", r.started_at.clone()),
     ];
+    if let Some(linux) = &env.linux
+        && let Some(g) = &linux.governor
+    {
+        let policy = match &linux.energy_preference {
+            Some(e) => format!("{g} governor, {e}"),
+            None => format!("{g} governor"),
+        };
+        let at = details
+            .iter()
+            .position(|(k, _)| *k == "Virtualization")
+            .unwrap_or(details.len());
+        details.insert(at, ("CPU policy", policy));
+    }
     let all = Filter::default();
     let nearby: Vec<_> = {
         let mut v: Vec<_> = snap
@@ -876,18 +930,7 @@ async fn resolve_side(
     }
     let stored = db::get(&state.pool, token).await.ok()??;
     let r = &stored.result;
-    let name = [
-        r.hardware.machine.family.clone(),
-        Some(cpu_family(&r.hardware.cpu.brand)),
-        Some(format!(
-            "{} GB",
-            memory_bucket(r.hardware.memory.total_bytes)
-        )),
-    ]
-    .into_iter()
-    .flatten()
-    .collect::<Vec<_>>()
-    .join(" · ");
+    let name = r.machine_line();
     Some(Side {
         name,
         href: format!("/r/{}", stored.id),
@@ -1009,99 +1052,34 @@ async fn compare(
     p.render("compare.html", &ctx)
 }
 
-async fn insights_memory(
-    State(state): State<Arc<AppState>>,
-    jar: CookieJar,
-    headers: HeaderMap,
-    Query(q): Q,
-) -> Response {
-    let p = Page {
-        state: &state,
-        jar: &jar,
-        headers: &headers,
-    };
-    let snap = state.snap();
-    let suite = pick_suite(&state, q.get("suite"));
-    let m = &suite.manifest;
-    let configs = snap.configs(&m.id, m.version, HEADLINE, &Filter::default());
-    let mut by_cpu: BTreeMap<(String, String), Vec<&ConfigStats>> = BTreeMap::new();
-    for c in &configs {
-        by_cpu
-            .entry((c.key.cpu_family.clone(), c.key.os_name.clone()))
-            .or_default()
-            .push(c);
-    }
-    let panels: Vec<Panel> = by_cpu
+fn insight_suites(state: &AppState) -> serde_json::Value {
+    state
+        .registry
+        .latest_all()
         .into_iter()
-        .filter(|(_, v)| v.len() >= 2)
-        .map(|((cpu, os), mut v)| {
-            v.sort_by_key(|c| c.key.mem_gb);
-            Panel {
-                title: format!("{cpu} · {os}"),
-                href: Some(format!(
-                    "/machines?suite={}&cpu={}&os={}",
-                    enc(&m.key()),
-                    enc(&cpu),
-                    enc(&os)
-                )),
-                points: v
-                    .iter()
-                    .map(|c| (format!("{} GB", c.key.mem_gb), c.median, c.n))
-                    .collect(),
-            }
-        })
-        .collect();
-    let mut swap: BTreeMap<u32, (usize, usize)> = BTreeMap::new();
-    for r in snap.rows_for(&m.id, m.version, HEADLINE, &Filter::default()) {
-        let e = swap.entry(r.mem_gb).or_default();
-        e.0 += 1;
-        if r.scenario(HEADLINE).and_then(|s| s.peak_swap).unwrap_or(0) > 256 * 1024 * 1024 {
-            e.1 += 1;
-        }
-    }
-    let max_share = swap
-        .values()
-        .map(|(n, s)| *s as f64 / *n as f64)
-        .fold(0.0, f64::max)
-        .max(0.01);
-    let swap_rows: Vec<_> = swap
-        .into_iter()
-        .map(|(gb, (n, s))| {
-            let share = s as f64 / n as f64;
-            json!({"gb": gb, "n": n, "swapped": s, "share": benchpress_core::format::percent(share), "w": format!("{:.1}", share / max_share * 100.0)})
-        })
-        .collect();
-    let mut ctx = p.base(
-        "Does more RAM help?",
-        &format!(
-            "How {} build times change with RAM size on the same CPU.",
-            m.project()
-        ),
-        "/insights/memory",
-        "insights",
-    );
-    ctx.insert("suite".into(), suite_json(suite, 0));
-    ctx.insert(
-        "suites".into(),
-        state
-            .registry
-            .latest_all()
-            .into_iter()
-            .map(|s| json!({"key": s.manifest.key(), "label": s.manifest.display_name}))
-            .collect::<Vec<_>>()
-            .into(),
-    );
-    ctx.insert(
-        "chart".into(),
-        (!panels.is_empty())
-            .then(|| charts::small_multiples("Median clean release time by RAM size", &panels))
-            .into(),
-    );
-    ctx.insert("swap".into(), swap_rows.into());
-    p.render("insights_memory.html", &ctx)
+        .map(|s| json!({"key": s.manifest.key(), "label": s.manifest.display_name}))
+        .collect::<Vec<_>>()
+        .into()
 }
 
-async fn insights_cores(
+fn insight_scenarios(m: &benchpress_core::suite::SuiteManifest) -> Vec<&str> {
+    let mut ids: Vec<&str> = m.scenarios.iter().map(|s| s.id.as_str()).collect();
+    ids.sort_by_key(|id| {
+        let kind = m.scenario(id).map(|s| s.kind);
+        (
+            *id != HEADLINE,
+            kind == Some(benchpress_core::suite::ScenarioKind::Incremental),
+            *id == "incremental-leaf",
+        )
+    });
+    ids
+}
+
+fn ratio(x: f64) -> String {
+    format!("{x:.1}×")
+}
+
+async fn insights_edit_loop(
     State(state): State<Arc<AppState>>,
     jar: CookieJar,
     headers: HeaderMap,
@@ -1115,58 +1093,243 @@ async fn insights_cores(
     let snap = state.snap();
     let suite = pick_suite(&state, q.get("suite"));
     let m = &suite.manifest;
-    let configs = snap.configs(&m.id, m.version, HEADLINE, &Filter::default());
-    let vendors = ["Apple", "AMD", "Intel", "Other"];
-    let points: Vec<Point> = configs
+    let ids = insight_scenarios(m);
+    let matrix = snap.matrix(&m.id, m.version, &ids);
+    let fastest: Vec<Option<u64>> = (0..ids.len())
+        .map(|i| {
+            matrix
+                .iter()
+                .filter_map(|r| r.cells[i])
+                .map(|c| c.median_ms)
+                .min()
+        })
+        .collect();
+    let slowest: Vec<Option<u64>> = (0..ids.len())
+        .map(|i| {
+            matrix
+                .iter()
+                .filter_map(|r| r.cells[i])
+                .map(|c| c.median_ms)
+                .max()
+        })
+        .collect();
+    let rows: Vec<_> = matrix
         .iter()
-        .filter_map(|c| {
-            Some(Point {
-                x: f64::from(c.logical_cores?),
-                y_ms: c.median,
-                series: c
-                    .vendor
-                    .as_deref()
-                    .and_then(|v| vendors.iter().position(|x| *x == v))
-                    .unwrap_or(3),
-                label: c.key.label(),
+        .map(|r| {
+            json!({
+                "label": r.key.label(), "href": config_href(suite, HEADLINE, &r.key), "n": r.n,
+                "cells": r.cells.iter().enumerate().map(|(i, c)| c.map(|c| {
+                    let factor = c.median_ms as f64 / fastest[i].unwrap_or(1).max(1) as f64;
+                    json!({
+                        "time": duration_ms(c.median_ms),
+                        "factor": if c.median_ms == fastest[i].unwrap_or(0) { "fastest".to_owned() } else { ratio(factor) },
+                        "w": format!("{:.1}", c.median_ms as f64 / slowest[i].unwrap_or(1).max(1) as f64 * 100.0),
+                    })
+                })).collect::<Vec<_>>(),
             })
         })
         .collect();
-    let used: Vec<&str> = vendors.to_vec();
+    let last = ids.len().saturating_sub(1);
+    let complete: Vec<_> = matrix
+        .iter()
+        .filter_map(|r| {
+            Some((
+                r,
+                r.cells.first()?.as_ref()?.median_ms,
+                r.cells.get(last)?.as_ref()?.median_ms,
+            ))
+        })
+        .collect();
+    let spread = |pick: fn(&(&stats::MatrixRow, u64, u64)) -> u64| {
+        let lo = complete.iter().map(pick).min()?;
+        let hi = complete.iter().map(pick).max()?;
+        (complete.len() >= 2 && lo > 0).then(|| hi as f64 / lo as f64)
+    };
+    let summary = match (spread(|c| c.1), spread(|c| c.2)) {
+        (Some(clean), Some(edit)) => Some(format!(
+            "Among the {} configurations with both, the slowest takes {} as long as the fastest for {} builds, and {} for {} builds.",
+            complete.len(),
+            ratio(clean),
+            scenario_label(ids[0]).to_lowercase(),
+            ratio(edit),
+            scenario_label(ids[last]).to_lowercase()
+        )),
+        _ => None,
+    };
+    let clearly_faster = |a: u64, b: u64| a + 100 < b && (a as f64) < b as f64 * 0.9;
+    let reorder = complete.iter().enumerate().find_map(|(i, a)| {
+        complete[i + 1..].iter().find_map(|b| {
+            let (fast, slow) = if a.1 < b.1 { (a, b) } else { (b, a) };
+            (fast.0.n >= 2
+                && slow.0.n >= 2
+                && clearly_faster(fast.1, slow.1)
+                && clearly_faster(slow.2, fast.2))
+            .then(|| {
+                format!(
+                    "Rankings change: {} beats {} on {} but loses on {}.",
+                    fast.0.key.label(),
+                    slow.0.key.label(),
+                    scenario_label(ids[0]).to_lowercase(),
+                    scenario_label(ids[last]).to_lowercase()
+                )
+            })
+        })
+    });
     let mut ctx = p.base(
-        "Do more cores help?",
+        "Clean builds vs the edit loop",
         &format!(
-            "{} clean release time against logical core count.",
+            "How much faster hardware speeds up each kind of {} build.",
             m.project()
         ),
-        "/insights/cores",
+        "/insights/edit-loop",
         "insights",
     );
     ctx.insert("suite".into(), suite_json(suite, 0));
+    ctx.insert("suites".into(), insight_suites(&state));
     ctx.insert(
-        "suites".into(),
-        state
-            .registry
-            .latest_all()
-            .into_iter()
-            .map(|s| json!({"key": s.manifest.key(), "label": s.manifest.display_name}))
+        "scenarios".into(),
+        ids.iter()
+            .map(|id| scenario_label(id))
             .collect::<Vec<_>>()
             .into(),
     );
-    ctx.insert(
-        "chart".into(),
-        (!points.is_empty())
-            .then(|| {
-                charts::scatter(
-                    "Median clean release time by logical cores",
-                    "Logical cores",
-                    &used,
-                    &points,
-                )
+    ctx.insert("rows".into(), rows.into());
+    ctx.insert("summary".into(), summary.into());
+    ctx.insert("reorder".into(), reorder.into());
+    p.render("insights_edit_loop.html", &ctx)
+}
+
+async fn insights_parallelism(
+    State(state): State<Arc<AppState>>,
+    jar: CookieJar,
+    headers: HeaderMap,
+    Query(q): Q,
+) -> Response {
+    let p = Page {
+        state: &state,
+        jar: &jar,
+        headers: &headers,
+    };
+    let snap = state.snap();
+    let suite = pick_suite(&state, q.get("suite"));
+    let m = &suite.manifest;
+    let ids = insight_scenarios(m);
+    let matrix = snap.matrix(&m.id, m.version, &ids);
+    let rows: Vec<_> = matrix
+        .iter()
+        .map(|r| {
+            json!({
+                "label": r.key.label(), "href": config_href(suite, HEADLINE, &r.key), "threads": r.logical_cores,
+                "cells": r.cells.iter().map(|c| {
+                    let busy = c.and_then(|c| c.busy_threads)?;
+                    let total = f64::from(r.logical_cores?.max(1));
+                    Some(json!({
+                        "busy": format!("{busy:.1}"),
+                        "share": benchpress_core::format::percent(busy / total),
+                        "w": format!("{:.1}", (busy / total * 100.0).min(100.0)),
+                    }))
+                }).collect::<Vec<_>>(),
             })
+        })
+        .collect();
+    let clean = ids
+        .iter()
+        .filter(|id| {
+            m.scenario(id)
+                .is_some_and(|s| s.kind == benchpress_core::suite::ScenarioKind::Clean)
+        })
+        .count();
+    let widest = matrix
+        .iter()
+        .filter(|r| {
+            r.cells[..clean]
+                .iter()
+                .all(|c| c.is_some_and(|c| c.busy_threads.is_some()))
+        })
+        .max_by_key(|r| (r.logical_cores, r.n));
+    let summary = widest.and_then(|r| {
+        let threads = r.logical_cores?;
+        let share = |b: f64| benchpress_core::format::percent(b / f64::from(threads.max(1)));
+        let parts: Vec<String> = (0..clean)
+            .filter_map(|i| {
+                let b = r.cells[i]?.busy_threads?;
+                Some(format!(
+                    "{} {b:.1} ({})",
+                    scenario_label(ids[i]).to_lowercase(),
+                    share(b)
+                ))
+            })
+            .collect();
+        (!parts.is_empty()).then(|| {
+            format!(
+                "On {} with {threads} hardware threads ({} result{}), clean builds keep these busy on average: {}.",
+                r.key.cpu_family,
+                r.n,
+                if r.n == 1 { "" } else { "s" },
+                parts.join(", ")
+            )
+        })
+    });
+    let memory: Vec<_> = ids
+        .iter()
+        .filter_map(|id| {
+            let mut peaks: Vec<u64> = Vec::new();
+            let mut swapped = 0;
+            for r in snap.rows_for(&m.id, m.version, id, &Filter::default()) {
+                let Some(s) = r.scenario(id) else { continue };
+                if let Some(p) = s.peak_mem_delta {
+                    peaks.push(p);
+                }
+                if s.peak_swap.unwrap_or(0) > 256 * 1024 * 1024 {
+                    swapped += 1;
+                }
+            }
+            if peaks.is_empty() {
+                return None;
+            }
+            peaks.sort_unstable();
+            Some(json!({
+                "label": scenario_label(id),
+                "median": benchpress_core::format::bytes(crate::stats::percentile(&peaks, 0.5)),
+                "max": benchpress_core::format::bytes(*peaks.last().unwrap_or(&0)),
+                "n": peaks.len(), "swapped": swapped,
+            }))
+        })
+        .collect();
+    let mut ctx = p.base(
+        "How many cores each build uses",
+        &format!(
+            "How many hardware threads and how much memory each {} build keeps busy.",
+            m.project()
+        ),
+        "/insights/parallelism",
+        "insights",
+    );
+    ctx.insert("suite".into(), suite_json(suite, 0));
+    ctx.insert("suites".into(), insight_suites(&state));
+    ctx.insert(
+        "scenarios".into(),
+        ids.iter()
+            .map(|id| scenario_label(id))
+            .collect::<Vec<_>>()
             .into(),
     );
-    p.render("insights_cores.html", &ctx)
+    ctx.insert("rows".into(), rows.into());
+    ctx.insert("summary".into(), summary.into());
+    ctx.insert("memory".into(), memory.into());
+    p.render("insights_parallelism.html", &ctx)
+}
+
+fn moved(
+    to: &'static str,
+) -> impl Fn(Query<HashMap<String, String>>) -> std::future::Ready<Redirect> + Clone {
+    move |Query(q): Q| {
+        let suite = q
+            .get("suite")
+            .map(|s| format!("?suite={}", enc(s)))
+            .unwrap_or_default();
+        std::future::ready(Redirect::permanent(&format!("{to}{suite}")))
+    }
 }
 
 async fn suites(

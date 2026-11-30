@@ -129,11 +129,11 @@ pub fn set_json_mode(on: bool) {
 /// Print one human-readable line.
 pub fn line(text: impl AsRef<str>) {
     let text = text.as_ref();
-    if JSON_MODE.load(Ordering::Relaxed) {
-        eprintln!("{text}");
+    let _ = if JSON_MODE.load(Ordering::Relaxed) {
+        writeln!(std::io::stderr().lock(), "{text}")
     } else {
-        println!("{text}");
-    }
+        writeln!(std::io::stdout().lock(), "{text}")
+    };
 }
 
 /// Print an empty line.

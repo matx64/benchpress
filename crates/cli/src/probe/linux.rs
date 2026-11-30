@@ -40,6 +40,9 @@ impl Probe for LinuxProbe {
             mac: None,
             linux: Some(LinuxEnv {
                 governor: read_trimmed("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"),
+                energy_preference: read_trimmed(
+                    "/sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference",
+                ),
                 psi_available: Path::new("/proc/pressure/memory").exists(),
             }),
             overrides_cleared: super::cargo_overrides(),
@@ -137,7 +140,40 @@ fn cpu() -> Cpu {
             .and_then(|s| s.parse::<u64>().ok())
             .map(|k| (k / 1000) as u32),
         max_mhz: max_khz.map(|k| (k / 1000) as u32),
+        l3_cache_bytes: l3_cache(logical),
     }
+}
+
+fn l3_cache(logical: u32) -> Option<u64> {
+    let mut seen = BTreeSet::new();
+    let mut total = 0;
+    for cpu in 0..logical {
+        let Ok(dirs) = std::fs::read_dir(format!("/sys/devices/system/cpu/cpu{cpu}/cache")) else {
+            continue;
+        };
+        for dir in dirs.filter_map(Result::ok).map(|e| e.path()) {
+            if read_trimmed(dir.join("level")).as_deref() != Some("3") {
+                continue;
+            }
+            let Some(shared) = read_trimmed(dir.join("shared_cpu_list")) else {
+                continue;
+            };
+            if seen.insert(shared) {
+                total += read_trimmed(dir.join("size")).and_then(|s| parse_cache_size(&s))?;
+            }
+        }
+    }
+    (total > 0).then_some(total)
+}
+
+pub(crate) fn parse_cache_size(s: &str) -> Option<u64> {
+    let s = s.trim();
+    let (num, mult) = match s.chars().last()? {
+        'K' => (&s[..s.len() - 1], 1 << 10),
+        'M' => (&s[..s.len() - 1], 1 << 20),
+        _ => (s, 1),
+    };
+    num.parse::<u64>().ok().map(|n| n * mult)
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -244,10 +280,87 @@ fn memory() -> Memory {
         return Memory::default();
     };
     sys.refresh_memory();
+    let layout = std::fs::read_to_string("/run/udev/data/+dmi:id")
+        .map(|s| parse_udev_memory(&s))
+        .unwrap_or_default();
     Memory {
         total_bytes: sys.total_memory(),
         swap_total_bytes: Some(sys.total_swap()),
         unified: false,
+        ..layout
+    }
+}
+
+pub(crate) fn parse_udev_memory(text: &str) -> Memory {
+    #[derive(Default)]
+    struct Device {
+        size: u64,
+        present: Option<bool>,
+        kind: Option<String>,
+        form: Option<String>,
+        speed: Option<u32>,
+        configured: Option<u32>,
+    }
+    let known = |v: &str| {
+        (!v.is_empty() && !matches!(v, "Unknown" | "Other" | "Not Specified" | "<OUT OF SPEC>"))
+            .then(|| v.to_owned())
+    };
+    let mut devices: std::collections::BTreeMap<u32, Device> = std::collections::BTreeMap::new();
+    let mut slots = None;
+    for line in text.lines() {
+        let Some((k, v)) = line.trim_start_matches("E:").split_once('=') else {
+            continue;
+        };
+        if k == "MEMORY_ARRAY_NUM_DEVICES" {
+            slots = v.parse::<u32>().ok();
+            continue;
+        }
+        let Some((idx, field)) = k
+            .strip_prefix("MEMORY_DEVICE_")
+            .and_then(|r| r.split_once('_'))
+        else {
+            continue;
+        };
+        let Ok(idx) = idx.parse() else { continue };
+        let d = devices.entry(idx).or_default();
+        match field {
+            "SIZE" => d.size = v.parse().unwrap_or(0),
+            "PRESENT" => d.present = Some(v != "0"),
+            "TYPE" => d.kind = known(v),
+            "FORM_FACTOR" => d.form = known(v),
+            "SPEED_MTS" => d.speed = v.parse().ok().filter(|&s| s > 0),
+            "CONFIGURED_SPEED_MTS" => d.configured = v.parse().ok().filter(|&s| s > 0),
+            _ => {}
+        }
+    }
+    let installed: Vec<&Device> = devices
+        .values()
+        .filter(|d| d.present != Some(false) && d.size > 0)
+        .collect();
+    if installed.is_empty() {
+        return Memory::default();
+    }
+    let soldered = installed
+        .iter()
+        .any(|d| d.form.as_deref() == Some("Row Of Chips"));
+    Memory {
+        kind: installed.iter().find_map(|d| d.kind.clone()),
+        speed_mts: installed
+            .iter()
+            .filter_map(|d| d.configured.or(d.speed))
+            .min(),
+        form: if soldered {
+            Some("soldered".to_owned())
+        } else {
+            installed.iter().find_map(|d| d.form.clone())
+        },
+        modules: (!soldered).then_some(installed.len() as u32),
+        slots: (!soldered).then(|| {
+            slots
+                .unwrap_or(devices.len() as u32)
+                .max(installed.len() as u32)
+        }),
+        ..Memory::default()
     }
 }
 
@@ -272,21 +385,10 @@ fn machine() -> Machine {
             .map(str::to_owned)
     };
     Machine {
-        vendor: vendor.map(|v| tidy_vendor(&v)),
+        vendor: vendor.map(|v| benchpress_core::hardware::tidy_vendor(&v)),
         model_id: name,
         family,
         form_factor,
-    }
-}
-
-fn tidy_vendor(v: &str) -> String {
-    match v {
-        "LENOVO" => "Lenovo".into(),
-        "Dell Inc." => "Dell".into(),
-        "ASUSTeK COMPUTER INC." => "ASUS".into(),
-        "Micro-Star International Co., Ltd." => "MSI".into(),
-        "HP" | "Hewlett-Packard" => "HP".into(),
-        other => other.to_owned(),
     }
 }
 
@@ -482,6 +584,33 @@ mod tests {
             Some(1.25)
         );
         assert_eq!(parse_cpu_list("0-3,8,10-11\n"), vec![0, 1, 2, 3, 8, 10, 11]);
+        assert_eq!(
+            (parse_cache_size("24576K\n"), parse_cache_size("96M")),
+            (Some(24 << 20), Some(96 << 20))
+        );
+
+        let mem = |kind: &str, speed, form: &str, modules, slots| Memory {
+            kind: Some(kind.into()),
+            speed_mts: Some(speed),
+            form: Some(form.into()),
+            modules,
+            slots,
+            ..Memory::default()
+        };
+        let cases = [
+            (
+                include_str!("../../tests/fixtures/probe/udev-dmi-ddr4.txt"),
+                mem("DDR4", 3200, "DIMM", Some(1), Some(2)),
+            ),
+            (
+                include_str!("../../tests/fixtures/probe/udev-dmi-lpddr5.txt"),
+                mem("LPDDR5", 6400, "soldered", None, None),
+            ),
+            ("", Memory::default()),
+        ];
+        for (text, expected) in cases {
+            assert_eq!(parse_udev_memory(text), expected);
+        }
 
         let mounts = include_str!("../../tests/fixtures/probe/mountinfo.txt");
         let m = mount_for(mounts, Path::new("/var/tmp/benchpress-1000/x")).expect("root mount");
