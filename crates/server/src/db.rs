@@ -84,8 +84,9 @@ pub async fn insert(
         "INSERT INTO results (id, fingerprint, delete_token_sha, created_at, suite_id, suite_version, client_version,
            os_name, os_version, arch, cpu_brand, cpu_family, cpu_vendor, physical_cores, logical_cores, p_cores, e_cores,
            mem_bytes, mem_gb, machine_vendor, machine_family, model_id, form_factor, storage_kind, filesystem,
-           power_source, low_power, virtualized, flags, excluded, hidden, raw_json)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?)",
+           power_source, low_power, virtualized, flags, excluded, hidden, raw_json,
+           mem_kind, mem_speed_mts, mem_modules, mem_slots)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?)",
     )
     .bind(id)
     .bind(fingerprint)
@@ -121,6 +122,10 @@ pub async fn insert(
     .bind(serde_json::to_string(&flag_names)?)
     .bind(i64::from(flags.iter().any(|f| f.excludes_result())))
     .bind(serde_json::to_string(r)?)
+    .bind(&hw.memory.kind)
+    .bind(hw.memory.speed_mts.map(i64::from))
+    .bind(hw.memory.modules.map(i64::from))
+    .bind(hw.memory.slots.map(i64::from))
     .execute(&mut *tx)
     .await;
     match res {
@@ -221,6 +226,10 @@ pub struct ResultRow {
     pub machine_vendor: Option<String>,
     pub machine_family: Option<String>,
     pub form_factor: Option<String>,
+    pub mem_kind: Option<String>,
+    pub mem_speed_mts: Option<u32>,
+    pub mem_modules: Option<u32>,
+    pub mem_slots: Option<u32>,
     pub excluded: bool,
     pub outlier: bool,
     pub seed: bool,
@@ -253,6 +262,25 @@ impl ScenarioRow {
 }
 
 impl ResultRow {
+    pub fn machine_name(&self) -> Option<String> {
+        benchpress_core::hardware::machine_name(
+            self.machine_vendor.as_deref(),
+            self.machine_family.as_deref(),
+            self.form_factor.as_deref(),
+        )
+    }
+
+    pub fn memory_label(&self) -> String {
+        benchpress_core::hardware::memory_label(&benchpress_core::result::Memory {
+            total_bytes: u64::from(self.mem_gb) << 30,
+            kind: self.mem_kind.clone(),
+            speed_mts: self.mem_speed_mts,
+            modules: self.mem_modules,
+            slots: self.mem_slots,
+            ..Default::default()
+        })
+    }
+
     /// Scenario columns by id.
     pub fn scenario(&self, id: &str) -> Option<&ScenarioRow> {
         self.scenarios.iter().find(|s| s.scenario_id == id)
@@ -263,7 +291,8 @@ impl ResultRow {
 pub async fn all_rows(pool: &SqlitePool) -> Result<Vec<ResultRow>> {
     let rows = sqlx::query(
         "SELECT id, created_at, suite_id, suite_version, os_name, arch, cpu_family, cpu_vendor, logical_cores, p_cores, e_cores,
-                mem_gb, machine_vendor, machine_family, form_factor, excluded, client_version
+                mem_gb, machine_vendor, machine_family, form_factor, excluded, client_version,
+                mem_kind, mem_speed_mts, mem_modules, mem_slots
          FROM results WHERE hidden = 0 ORDER BY created_at DESC, id",
     )
     .fetch_all(pool)
@@ -314,6 +343,10 @@ pub async fn all_rows(pool: &SqlitePool) -> Result<Vec<ResultRow>> {
                 machine_vendor: r.get("machine_vendor"),
                 machine_family: r.get("machine_family"),
                 form_factor: r.get("form_factor"),
+                mem_kind: r.get("mem_kind"),
+                mem_speed_mts: opt_u32(&r, "mem_speed_mts"),
+                mem_modules: opt_u32(&r, "mem_modules"),
+                mem_slots: opt_u32(&r, "mem_slots"),
                 excluded: r.get::<i64, _>("excluded") != 0,
                 outlier: false,
                 seed: r.get::<String, _>("client_version").ends_with("-seed"),

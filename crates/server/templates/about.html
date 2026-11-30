@@ -2,22 +2,22 @@
 {% block main %}
 <div class="prose">
 <h1 class="display title">Methodology and privacy</h1>
-<p class="lede">Benchpress answers buying questions with real builds: clean builds, incremental rebuilds and type checks of pinned open source projects, measured on the machines people actually use. Today every suite is a Rust project, because Rust's tooling makes an exact build easy to pin.</p>
+<p class="lede">Benchpress answers hardware questions with real builds: clean builds, incremental rebuilds and type checks of pinned open source projects, measured on the machines people actually use. Today every suite is a Rust project, because Rust's tooling makes an exact build easy to pin.</p>
 
-<h2>What a run does</h2>
+<h2 id="method">What a run does</h2>
 <ul>
   <li>Installs the suite's exact Rust toolchain into Benchpress's own cache with <code>rustup-init</code>, verified by checksum. Your <code>~/.rustup</code> and <code>~/.cargo</code> are never touched.</li>
   <li>Downloads the project at a pinned commit, verifies the archive's SHA-256 and extracts it outside your home directory, on disk (<code>/var/tmp</code> on Linux, <code>$TMPDIR</code> on macOS; never a RAM-backed <code>/tmp</code>).</li>
   <li>Fetches dependencies once, untimed. Every measured command then runs with <code>--offline</code>, so the network never affects a result.</li>
   <li>Runs every command from an empty environment plus a short allowlist. <code>RUSTC_WRAPPER</code> (sccache), <code>RUSTFLAGS</code>, custom linkers and other shell settings are ignored, and the run refuses to start if any cargo config file sits above the build directory.</li>
-  <li>Clean scenarios delete the target directory before each run. Incremental scenarios append a comment to one source file before each run and restore it afterwards.</li>
+  <li>Clean scenarios delete the target directory before each run. Incremental scenarios append a comment to one source file before each run and restore it afterwards. The edit changes no code, so they measure the floor of an edit-compile cycle: cargo's checks, rustc re-verifying the changed crate and its dependents, and the final link.</li>
   <li>Rests between runs (10 seconds by default), flushes pending disk writes before each run, and records thermal state where the OS reports it.</li>
 </ul>
 
 <h2>What is measured</h2>
 <ul>
   <li><strong>Wall time</strong> from spawning cargo to its exit. Each scenario runs three times; results show the median.</li>
-  <li><strong>CPU time</strong> of cargo and every rustc it starts, from the kernel's child resource usage.</li>
+  <li><strong>CPU time</strong> of cargo and every rustc it starts, from the kernel's child resource usage. Divided by wall time, it gives the threads the build kept busy on average.</li>
   <li><strong>Memory</strong>: system memory and swap sampled every 250 ms, reported as the peak above the level before the run. On Linux, memory pressure (PSI) too.</li>
   <li><strong>Variation</strong>: the coefficient of variation across runs. Above 10%, with more than 100 ms between the slowest and fastest run, the result is flagged and that scenario is left out of rankings.</li>
 </ul>
@@ -31,9 +31,9 @@
 <p>Yes, with effort: results come from machines Benchpress does not control, and the client is open source. The server rejects numbers no real run could produce, holds back results that disagree with other results from the same configuration, limits how often one network can submit, and can unpublish anything. Configurations with fewer than five unflagged results have nothing to check against, so treat them as provisional.</p>
 
 <h2 id="privacy">Privacy</h2>
-<p>Nothing leaves your machine unless you publish. Before upload, Benchpress shows the exact JSON and asks you to confirm. Published results are public.</p>
+<p>Nothing leaves your machine unless you publish. Before upload, Benchpress asks you to confirm. It sends the contents of the result file in your local results folder. Published results are public.</p>
 <ul>
-  <li><strong>Collected:</strong> CPU model and core counts, RAM size, disk type and model, machine model name, OS version and kernel, power source, thermal state, the timings above, and the names (never values) of build variables found in your shell.</li>
+  <li><strong>Collected:</strong> CPU model, core counts and cache size, RAM size, type, speed and filled slots, disk type and model, machine model name, OS version and kernel, power source, thermal state, the timings above, and the names (never values) of build variables found in your shell.</li>
   <li><strong>Never collected:</strong> hostname, username, home directory or any absolute path, serial numbers, hardware UUIDs, MAC or IP addresses.</li>
   <li>The server never stores IP addresses and keeps them out of its logs. Rate limiting happens in memory only.</li>
   <li>Each upload returns a delete token saved on your machine; <code>benchpress unpublish &lt;id&gt;</code> deletes the result from the database. Backups keep a copy for up to 30 days.</li>

@@ -97,6 +97,8 @@ pub struct Cpu {
     pub base_mhz: Option<u32>,
     /// Maximum frequency.
     pub max_mhz: Option<u32>,
+    /// Total last-level (L3) cache across all instances.
+    pub l3_cache_bytes: Option<u64>,
 }
 
 /// Memory details.
@@ -109,6 +111,16 @@ pub struct Memory {
     pub swap_total_bytes: Option<u64>,
     /// Unified memory shared with the GPU (Apple Silicon).
     pub unified: bool,
+    /// Memory technology such as `DDR4`, `DDR5` or `LPDDR5X`.
+    pub kind: Option<String>,
+    /// Configured transfer rate in MT/s, the slowest installed module's.
+    pub speed_mts: Option<u32>,
+    /// `DIMM`, `SODIMM` or `soldered`.
+    pub form: Option<String>,
+    /// Installed modules. `None` for soldered memory.
+    pub modules: Option<u32>,
+    /// Module slots on the board. `None` for soldered memory.
+    pub slots: Option<u32>,
 }
 
 /// Storage details.
@@ -221,6 +233,8 @@ pub struct MacEnv {
 pub struct LinuxEnv {
     /// CPU frequency governor.
     pub governor: Option<String>,
+    /// CPU energy-performance preference, such as `balance_performance`.
+    pub energy_preference: Option<String>,
     /// Whether `/proc/pressure/memory` was available.
     pub psi_available: bool,
 }
@@ -376,6 +390,26 @@ impl ScenarioResult {
 }
 
 impl BenchResult {
+    /// Machine name (when it says something), CPU family and RAM size, e.g.
+    /// `["ThinkPad E14 Gen 6", "Intel Core Ultra 5 125U", "32 GB"]`.
+    pub fn machine_parts(&self) -> Vec<String> {
+        let m = &self.hardware.machine;
+        crate::hardware::machine_name(
+            m.vendor.as_deref(),
+            m.family.as_deref(),
+            m.form_factor.as_deref(),
+        )
+        .into_iter()
+        .chain([
+            crate::hardware::cpu_family(&self.hardware.cpu.brand),
+            format!(
+                "{} GB",
+                crate::hardware::memory_bucket(self.hardware.memory.total_bytes)
+            ),
+        ])
+        .collect()
+    }
+
     /// Scenario by id.
     pub fn scenario(&self, id: &str) -> Option<&ScenarioResult> {
         self.scenarios.iter().find(|s| s.id == id)

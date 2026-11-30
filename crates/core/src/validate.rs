@@ -411,11 +411,13 @@ pub(crate) mod tests {
                     efficiency_cores: Some(6),
                     base_mhz: None,
                     max_mhz: None,
+                    l3_cache_bytes: None,
                 },
                 memory: Memory {
                     total_bytes: 38_654_705_664,
                     swap_total_bytes: Some(0),
                     unified: true,
+                    ..Memory::default()
                 },
                 storage: Storage {
                     kind: Some("nvme".into()),

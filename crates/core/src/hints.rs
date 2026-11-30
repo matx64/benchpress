@@ -61,16 +61,22 @@ pub fn hints(result: &BenchResult, flags: &[Flag]) -> Vec<String> {
             ));
         }
     }
+    if hardware::single_module(&result.hardware.memory) {
+        out.push("Only one memory module is installed, so memory runs on a single channel with half the bandwidth of a matched pair. Builds on this machine are likely slower than its CPU allows.".into());
+    }
+    let cpu = &result.hardware.cpu;
     if let Some(util) = result
         .scenario("clean-release")
         .and_then(ScenarioResult::cpu_util)
     {
-        if util >= 0.85 {
-            out.push(format!("Average CPU utilization {} during clean release: this build is CPU-bound; more or faster cores help.", percent(util)));
-        } else if util < 0.5 {
+        let busy = util * f64::from(cpu.logical_cores);
+        let cores = f64::from(cpu.physical_cores.unwrap_or(cpu.logical_cores));
+        if busy >= cores * 0.9 {
+            out.push(format!("Clean release kept {busy:.1} of {} hardware threads busy on average: this build is CPU-bound, so more or faster cores help.", cpu.logical_cores));
+        } else if busy < cores * 0.5 {
             out.push(format!(
-                "Average CPU utilization {} during clean release: much of the build runs on few cores (large crates, linking), so faster cores help more than more cores.",
-                percent(util)
+                "Clean release kept only {busy:.1} of {} hardware threads busy on average: much of the build waits on a few large crates and the final link, so faster cores help more than more cores.",
+                cpu.logical_cores
             ));
         }
     }

@@ -37,11 +37,16 @@ impl Probe for MacProbe {
             efficiency_cores: sysctl_u64("hw.perflevel1.physicalcpu").map(|n| n as u32),
             base_mhz: None,
             max_mhz: None,
+            l3_cache_bytes: None,
         };
         let memory = Memory {
             total_bytes: sysctl_u64("hw.memsize").unwrap_or(0),
             swap_total_bytes: sysctl("vm.swapusage").and_then(|s| parse_swap_total(&s)),
             unified: true,
+            kind: command_output("/usr/sbin/system_profiler", &["SPMemoryDataType", "-json"])
+                .and_then(|s| parse_memory_profile(&s)),
+            form: Some("soldered".into()),
+            ..Memory::default()
         };
         let profile = command_output(
             "/usr/sbin/system_profiler",
@@ -179,6 +184,16 @@ pub(crate) fn parse_hardware_profile(json: &str) -> Option<(String, Option<Strin
     Some((name, model))
 }
 
+pub(crate) fn parse_memory_profile(json: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    let kind = v
+        .get("SPMemoryDataType")?
+        .get(0)?
+        .get("dimm_type")?
+        .as_str()?;
+    (!kind.is_empty()).then(|| kind.to_owned())
+}
+
 /// Power source from `pmset -g batt`.
 pub(crate) fn parse_pmset_batt(text: &str) -> Option<PowerSource> {
     if text.contains("'AC Power'") {
@@ -250,6 +265,13 @@ mod tests {
         assert_eq!(
             parse_swap_total("total = 2048.00M  used = 1048.25M  free = 999.75M  (encrypted)"),
             Some(2_147_483_648)
+        );
+        assert_eq!(
+            parse_memory_profile(
+                r#"{"SPMemoryDataType":[{"_name":"Memory","dimm_manufacturer":"Hynix","dimm_type":"LPDDR5","SPMemoryDataType":"36 GB"}]}"#
+            )
+            .as_deref(),
+            Some("LPDDR5")
         );
         let df = "Filesystem     512-blocks      Used Available Capacity  Mounted on\n/dev/disk3s5    1942700360 912345678 1030354682    47%    /System/Volumes/Data\n";
         assert_eq!(parse_df_mount(df).as_deref(), Some("/System/Volumes/Data"));

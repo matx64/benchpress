@@ -390,11 +390,13 @@ pub fn generate(count: usize) -> Vec<(BenchResult, Flags)> {
                     efficiency_cores: m.pe.map(|p| p.1),
                     base_mhz: None,
                     max_mhz: None,
+                    l3_cache_bytes: None,
                 },
                 memory: Memory {
                     total_bytes,
                     swap_total_bytes: Some(8 << 30),
                     unified: mac,
+                    ..Memory::default()
                 },
                 storage: Storage {
                     kind: Some("nvme".into()),
@@ -426,6 +428,7 @@ pub fn generate(count: usize) -> Vec<(BenchResult, Flags)> {
                 }),
                 linux: (!mac).then(|| LinuxEnv {
                     governor: Some("powersave".into()),
+                    energy_preference: Some("balance_performance".into()),
                     psi_available: true,
                 }),
                 overrides_cleared: Vec::new(),

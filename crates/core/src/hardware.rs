@@ -1,5 +1,7 @@
 //! Normalization helpers used to group results.
 
+use crate::result::Memory;
+
 const MARKETED_GB: &[u32] = &[
     2, 4, 6, 8, 12, 16, 18, 24, 32, 36, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024,
 ];
@@ -12,6 +14,84 @@ pub fn memory_bucket(total_bytes: u64) -> u32 {
         .copied()
         .find(|&s| gib <= f64::from(s) * 1.01)
         .unwrap_or_else(|| ((gib / 256.0).ceil() as u32) * 256)
+}
+
+/// Memory as `32 GB · DDR4-3200 · 1 of 2 slots`, with the parts the probe could read.
+pub fn memory_label(m: &Memory) -> String {
+    let mut parts = vec![format!(
+        "{} GB{}",
+        memory_bucket(m.total_bytes),
+        if m.unified { " unified" } else { "" }
+    )];
+    match (&m.kind, m.speed_mts) {
+        (Some(k), Some(s)) => parts.push(format!("{k}-{s}")),
+        (Some(k), None) => parts.push(k.clone()),
+        (None, Some(s)) => parts.push(format!("{s} MT/s")),
+        (None, None) => {}
+    }
+    match (m.modules, m.slots, m.form.as_deref()) {
+        (Some(n), Some(s), _) if n >= 1 && n <= s && s <= 64 => {
+            parts.push(format!("{n} of {s} slots"));
+        }
+        (_, _, Some("soldered")) if !m.unified => parts.push("soldered".into()),
+        _ => {}
+    }
+    parts.join(" · ")
+}
+
+/// Whether one module sits in a board with more slots, which leaves the memory running on one channel.
+pub fn single_module(m: &Memory) -> bool {
+    m.modules == Some(1) && m.slots.is_some_and(|s| (2..=64).contains(&s))
+}
+
+/// Total L3 cache as `96 MB L3`, or `512 KB L3` below a megabyte.
+pub fn cache_label(bytes: u64) -> String {
+    if bytes >= 1 << 20 {
+        let mb = bytes as f64 / f64::from(1u32 << 20);
+        if mb.fract() == 0.0 {
+            format!("{mb:.0} MB L3")
+        } else {
+            format!("{mb:.1} MB L3")
+        }
+    } else {
+        format!("{} KB L3", bytes >> 10)
+    }
+}
+
+/// Short vendor name, e.g. `Micro-Star International Co., Ltd.` → `MSI`.
+pub fn tidy_vendor(v: &str) -> String {
+    let l = v.to_ascii_lowercase();
+    let known = [
+        ("lenovo", "Lenovo"),
+        ("dell", "Dell"),
+        ("asustek", "ASUS"),
+        ("micro-star", "MSI"),
+        ("hewlett-packard", "HP"),
+        ("gigabyte", "Gigabyte"),
+        ("asrock", "ASRock"),
+        ("biostar", "Biostar"),
+    ];
+    known
+        .iter()
+        .find(|(k, _)| l.starts_with(k))
+        .map_or_else(|| v.trim().to_owned(), |(_, n)| (*n).to_owned())
+}
+
+/// The machine name worth showing next to a CPU. A self-built desktop reports its motherboard
+/// (`MS-7D48`, `B650M AORUS ELITE`), which says nothing about the machine, so it gets none.
+pub fn machine_name(
+    vendor: Option<&str>,
+    family: Option<&str>,
+    form_factor: Option<&str>,
+) -> Option<String> {
+    let family = family?;
+    let board_maker = vendor.is_some_and(|v| {
+        matches!(
+            tidy_vendor(v).as_str(),
+            "MSI" | "ASUS" | "Gigabyte" | "ASRock" | "Biostar"
+        )
+    });
+    (!(board_maker && form_factor == Some("desktop"))).then(|| family.to_owned())
 }
 
 /// Normalized CPU family from a brand string, e.g.

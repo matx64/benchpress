@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block main %}
+{% include "insights_nav.html" %}
+<h1 class="display title">Clean builds vs the edit loop</h1>
+<p class="lede">A clean build compiles every dependency, so it scales with cores. An incremental build recompiles the edited crate and the crates that depend on it, then relinks, so it leans on single-core speed. The gap between two machines on one can differ a lot from the gap on the other.</p>
+{% if summary or reorder %}
+<p class="insight-lede mt-5">{{ summary or "" }} {{ reorder or "" }}</p>
+{% endif %}
+<section class="section" aria-labelledby="loop-title">
+  <h2 id="loop-title">Median time per configuration</h2>
+  <p class="muted mt-3">{{ suite.project }}, {{ suite.display_name|lower }} suite. Each cell shows the median and how many times as long as the fastest configuration it takes. Bars are relative to the slowest configuration in that column.</p>
+  {% if rows %}
+  <div class="chart-scroll mt-5">
+  <table class="data stack-sm sm-3">
+    <thead><tr><th scope="col">Configuration</th>{% for s in scenarios %}<th scope="col">{{ s }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for r in rows %}
+      <tr>
+        <td class="strong full"><a href="{{ r.href }}">{{ r.label }}</a><br><small class="muted">{{ r.n }} result{% if r.n != 1 %}s{% endif %}</small></td>
+        {% for c in r.cells %}<td class="num" data-label="{{ scenarios[loop.index0] }}">{% if c %}<span title="{{ scenarios[loop.index0] }}: {{ c.time }}, {{ c.factor }}">{{ c.time }} <small class="muted">{{ c.factor }}</small></span><svg class="cell-bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="6" rx="2" fill="var(--bp-surface-raised)"/><rect width="{{ c.w }}" height="6" rx="2" fill="var(--bp-chart-bar)"/></svg>{% else %}<span class="muted">–</span>{% endif %}</td>{% endfor %}
+      </tr>
+    {% endfor %}</tbody>
+  </table>
+  </div>
+  {% else %}
+  <div class="empty mt-5"><strong>No results for this suite yet.</strong>Run benchpress and publish to add the first configuration.</div>
+  {% endif %}
+  <p class="muted mt-5"><small>Incremental scenarios append a comment to one file, so they measure the floor of an edit: cargo's checks, rustc re-verifying the changed crate and its dependents, and the final link. <a href="/about#method">How scenarios work</a>.</small></p>
+</section>
+{% endblock %}

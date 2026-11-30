@@ -16,7 +16,7 @@ Each suite has five scenarios:
 | Clean release | `cargo build --release` | empty target directory |
 | Check | `cargo check` | empty target directory |
 
-Incremental scenarios append a line such as `// benchpress 2` to the touched file, so both cargo and rustc's incremental cache see a real change. The CLI restores the original file after every run, including after Ctrl-C.
+Incremental scenarios append a line such as `// benchpress 2` to the touched file. Cargo sees a changed file and rebuilds that crate and every crate that depends on it, but the edit changes no code, so rustc's incremental cache re-verifies its queries without generating new code, and the final binary is relinked. These scenarios measure the floor of an edit-compile cycle: cargo's checks, rustc's re-verification and the link. A real edit to a function body costs more. The CLI restores the original file after every run, including after Ctrl-C.
 
 Each scenario runs three times (the `[runs]` table in the manifest). The quick suite also runs one unmeasured warmup build first. The CLI waits 10 seconds between runs by default (`--cooldown`), then flushes pending disk writes so the previous build's output is not written back during the next measurement.
 
@@ -28,7 +28,7 @@ Cargo and rustc read settings from the environment and from config files, and an
 
 - Wall time is the elapsed time of the cargo process, measured with a monotonic clock.
 - CPU time is user plus system time of cargo and every process it waited for, from `getrusage(RUSAGE_CHILDREN)` before and after the run.
-- CPU used is CPU time divided by wall time and the number of logical cores. 100% means every core was busy for the whole build.
+- Threads busy is CPU time divided by wall time: the number of hardware threads the build kept working on average. On a CPU with SMT, two threads share one core, so a build can saturate the cores well below the thread count.
 - A sampler thread reads system memory, swap and, on Linux, memory pressure (PSI) every 250 ms. Peak memory is the highest system memory use during the run minus the level just before it started, so it includes everything the build spawned.
 - The run records power source, low power mode, thermal state on macOS and the CPU governor on Linux.
 
@@ -65,8 +65,15 @@ A configuration with fewer than five unflagged results has no peers to compare a
 
 ## Comparisons
 
-The site groups results into configurations: the same CPU model, memory size (rounded to a standard size) and operating system. A configuration's time is the median of its results' medians. Spreads on the machines page show the 25th to 75th percentile.
+The site groups results into configurations: the same CPU model, memory size (rounded to a standard size) and operating system. A configuration's time is the median of its results' medians. Spreads on the machines page show the 25th to 75th percentile. A result page ranks the result against the other configurations, each counted once, so one machine that publishes many runs does not move the ranking.
+
+Memory type, speed and the number of installed modules are recorded but do not split configurations. A machine with one memory module runs its memory on a single channel, with half the bandwidth of a matched pair, and can build noticeably slower than the same CPU with two modules. The result page says so when it detects one.
+
+The insights pages break results down by scenario:
+
+- **Clean builds vs the edit loop** shows each configuration's median per scenario and how many times as long as the fastest configuration it takes. Incremental builds depend more on single-core speed and the link than on core count, so the gap between two machines there can differ from their gap on a clean build.
+- **How many cores each build uses** shows the threads each scenario keeps busy per configuration, and the peak memory each scenario needs across results.
 
 ## What a result contains
 
-CPU model and core counts, total memory and swap, storage type and filesystem, machine vendor, model and form factor, OS name and version, kernel version, power and thermal state, the toolchain and suite version, and the timings above. It contains no username, hostname, serial number, IP address or file path. The server does not log IP addresses. Rate limiting keeps counts per IP in memory only.
+CPU model, core counts, maximum frequency and L3 cache size, total memory and swap, memory type, speed, form factor and how many module slots are filled, storage type and filesystem, machine vendor, model and form factor, OS name and version, kernel version, power and thermal state, the CPU frequency governor and energy preference on Linux, the toolchain and suite version, and the timings above. It contains no username, hostname, serial number, IP address or file path. The server does not log IP addresses. Rate limiting keeps counts per IP in memory only.
