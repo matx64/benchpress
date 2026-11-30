@@ -640,7 +640,7 @@ async fn result(
     );
     let cpu = &r.hardware.cpu;
     let mem = &r.hardware.memory;
-    let machine = r.machine_parts().join(" · ");
+    let machine = r.machine_line();
     let scen: Vec<_> = r
         .scenarios
         .iter()
@@ -930,7 +930,7 @@ async fn resolve_side(
     }
     let stored = db::get(&state.pool, token).await.ok()??;
     let r = &stored.result;
-    let name = r.machine_parts().join(" · ");
+    let name = r.machine_line();
     Some(Side {
         name,
         href: format!("/r/{}", stored.id),

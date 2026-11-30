@@ -415,17 +415,8 @@ impl BenchResult {
         self.scenarios.iter().find(|s| s.id == id)
     }
 
-    /// One-line machine description, e.g. `MacBook Pro · Apple M3 Pro · 36 GB`.
+    /// Machine name, CPU family and RAM size joined, e.g. `ThinkPad E14 Gen 6 · Intel Core Ultra 5 125U · 32 GB`.
     pub fn machine_line(&self) -> String {
-        let mut parts = Vec::new();
-        if let Some(f) = &self.hardware.machine.family {
-            parts.push(f.clone());
-        }
-        parts.push(crate::hardware::cpu_family(&self.hardware.cpu.brand));
-        parts.push(format!(
-            "{} GB",
-            crate::hardware::memory_bucket(self.hardware.memory.total_bytes)
-        ));
-        parts.join(" · ")
+        self.machine_parts().join(" · ")
     }
 }
