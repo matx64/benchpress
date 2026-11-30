@@ -11,14 +11,26 @@ Each suite has five scenarios:
 | Scenario | Command | Starting state |
 | --- | --- | --- |
 | Clean debug | `cargo build` | empty target directory |
-| Incremental leaf | `cargo build` | after a clean debug build, with a comment appended to a file in the binary crate |
+| Incremental leaf | `cargo build` | after a clean debug build, with a new function appended to a file in the binary crate |
 | Incremental core | `cargo build` | same, with the edit in a library most of the workspace depends on |
 | Clean release | `cargo build --release` | empty target directory |
 | Check | `cargo check` | empty target directory |
 
-Incremental scenarios append a line such as `// benchpress 2` to the touched file. Cargo sees a changed file and rebuilds that crate and every crate that depends on it, but the edit changes no code, so rustc's incremental cache re-verifies its queries without generating new code, and the final binary is relinked. These scenarios measure the floor of an edit-compile cycle: cargo's checks, rustc's re-verification and the link. A real edit to a function body costs more. The CLI restores the original file after every run, including after Ctrl-C.
+Before each incremental run, the CLI appends a new public function to the touched file:
 
-Each scenario runs three times (the `[runs]` table in the manifest). The quick suite also runs one unmeasured warmup build first. The CLI waits 10 seconds between runs by default (`--cooldown`), then flushes pending disk writes so the previous build's output is not written back during the next measurement.
+```rust
+#[doc(hidden)]
+#[allow(dead_code)]
+pub fn benchpress_edit_2() -> u64 {
+    2
+}
+```
+
+That is a real code change. rustc type-checks and generates code for the new function, and in a library the crate's public interface changes, so every crate that depends on it is checked again before the binary is relinked. rustc's incremental cache still reuses everything the edit does not affect, as it would for a developer. Each run adds one more function, so every run sees a new change. The CLI restores the original file after the scenario, including after Ctrl-C.
+
+Suites before version 2 appended a comment instead. A comment changes no code, so those incremental times measure only cargo's checks, rustc's re-verification and the link.
+
+Clean scenarios run three times and incremental scenarios five (the `[runs]` table and each scenario's `runs` in the manifest). Incremental runs take seconds, and the extra two keep one slow run from deciding the median. The quick suite also runs one unmeasured warmup build first. The CLI waits 10 seconds between runs by default (`--cooldown`), then flushes pending disk writes so the previous build's output is not written back during the next measurement.
 
 ## Isolation
 

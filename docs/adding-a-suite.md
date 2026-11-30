@@ -16,7 +16,7 @@ Copy an existing manifest and change:
 - `id`, `tier`, `display_name` and `description`.
 - `[source]`: the repository URL, the full 40-character commit, and the SHA-256 of `https://github.com/<org>/<repo>/archive/<commit>.tar.gz`. Get the hash with `curl -fsSL <url> | sha256sum`.
 - `[build] package` when the workspace root does not build the binary you want.
-- The `touch` paths of the two incremental scenarios. `incremental-leaf` edits a file only the final binary depends on. `incremental-core` edits a library that most of the workspace depends on.
+- The `touch` paths of the two incremental scenarios. `incremental-leaf` edits a file only the final binary depends on. `incremental-core` edits a library that most of the workspace depends on. Keep `edit = "function"`: the CLI appends a `#[doc(hidden)] #[allow(dead_code)] pub fn` to the file, so pick files where a new public item compiles, not files in a crate that turns warnings into errors.
 - `min_wall_ms` per scenario: about a third of the fastest time you expect on a fast desktop. The server rejects runs faster than this.
 - `[requirements] disk_gb` and `estimated_minutes`.
 

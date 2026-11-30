@@ -13,7 +13,7 @@ use benchpress_core::RegisteredSuite;
 use benchpress_core::result::{
     BenchResult, Client, RESULT_SCHEMA_VERSION, ScenarioResult, Settings, SuiteRef, Summary,
 };
-use benchpress_core::suite::ScenarioKind;
+use benchpress_core::suite::{Edit, ScenarioKind};
 
 use crate::output::{self, Role, paint};
 use crate::probe::Probe;
@@ -60,9 +60,9 @@ impl TouchGuard {
         Ok(TouchGuard { path, original })
     }
 
-    fn bump(&self, n: u32) -> Result<()> {
+    fn bump(&self, edit: Edit, n: u32) -> Result<()> {
         let mut f = std::fs::OpenOptions::new().append(true).open(&self.path)?;
-        writeln!(f, "// benchpress {n}")?;
+        f.write_all(edit.text(n).as_bytes())?;
         Ok(())
     }
 }
@@ -256,6 +256,10 @@ pub fn run(
                 c
             };
             let label = scenario.label();
+            let scenario_runs = opts
+                .runs
+                .unwrap_or_else(|| scenario.run_count(&m.runs))
+                .max(1);
             let mut runs_out = Vec::new();
             let mut samples_out = Vec::new();
             match scenario.kind {
@@ -266,10 +270,10 @@ pub fn run(
                             measure::run_untimed(cargo_cmd())
                         })?;
                     }
-                    for i in 1..=runs {
+                    for i in 1..=scenario_runs {
                         remove_dir(&iso.target_dir)?;
                         settle(opts.cooldown)?;
-                        let (run, samples) = progress::timed(&label, i, runs, || {
+                        let (run, samples) = progress::timed(&label, i, scenario_runs, || {
                             measure::measure(cargo_cmd(), probe, logical)
                         })?;
                         runs_out.push(run);
@@ -285,10 +289,10 @@ pub fn run(
                         })?;
                     }
                     let guard = TouchGuard::new(touch)?;
-                    for i in 1..=runs {
-                        guard.bump(i)?;
+                    for i in 1..=scenario_runs {
+                        guard.bump(scenario.edit, i)?;
                         settle(opts.cooldown)?;
-                        let (run, samples) = progress::timed(&label, i, runs, || {
+                        let (run, samples) = progress::timed(&label, i, scenario_runs, || {
                             measure::measure(cargo_cmd(), probe, logical)
                         })?;
                         runs_out.push(run);

@@ -311,7 +311,7 @@ pub fn generate(count: usize) -> Vec<(BenchResult, Flags)> {
                     0.62 + rng.next() * 0.3
                 };
                 let runs: Vec<Run> =
-                    (0..manifest.runs.count)
+                    (0..sc.run_count(&manifest.runs))
                         .map(|_| {
                             let wall = (mean * (0.985 + rng.next() * 0.03)) as u64;
                             let cpu = wall as f64 * f64::from(m.logical) * util;

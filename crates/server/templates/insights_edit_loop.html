@@ -24,6 +24,6 @@
   {% else %}
   <div class="empty mt-5"><strong>No results for this suite yet.</strong>Run benchpress and publish to add the first configuration.</div>
   {% endif %}
-  <p class="muted mt-5"><small>Incremental scenarios append a comment to one file, so they measure the floor of an edit: cargo's checks, rustc re-verifying the changed crate and its dependents, and the final link. <a href="/about#method">How scenarios work</a>.</small></p>
+  <p class="muted mt-5"><small>Incremental scenarios add a new public function to one file before each run: a leaf crate only the binary uses, or a core library most of the workspace depends on. <a href="/about#method">How scenarios work</a>.</small></p>
 </section>
 {% endblock %}

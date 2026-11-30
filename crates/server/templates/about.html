@@ -10,13 +10,13 @@
   <li>Downloads the project at a pinned commit, verifies the archive's SHA-256 and extracts it outside your home directory, on disk (<code>/var/tmp</code> on Linux, <code>$TMPDIR</code> on macOS; never a RAM-backed <code>/tmp</code>).</li>
   <li>Fetches dependencies once, untimed. Every measured command then runs with <code>--offline</code>, so the network never affects a result.</li>
   <li>Runs every command from an empty environment plus a short allowlist. <code>RUSTC_WRAPPER</code> (sccache), <code>RUSTFLAGS</code>, custom linkers and other shell settings are ignored, and the run refuses to start if any cargo config file sits above the build directory.</li>
-  <li>Clean scenarios delete the target directory before each run. Incremental scenarios append a comment to one source file before each run and restore it afterwards. The edit changes no code, so they measure the floor of an edit-compile cycle: cargo's checks, rustc re-verifying the changed crate and its dependents, and the final link.</li>
+  <li>Clean scenarios delete the target directory before each run. Incremental scenarios append a new public function to one source file before each run and restore the file afterwards. rustc compiles the new code, and when the file is in a library, every crate that depends on it is checked again before the final link.</li>
   <li>Rests between runs (10 seconds by default), flushes pending disk writes before each run, and records thermal state where the OS reports it.</li>
 </ul>
 
 <h2>What is measured</h2>
 <ul>
-  <li><strong>Wall time</strong> from spawning cargo to its exit. Each scenario runs three times; results show the median.</li>
+  <li><strong>Wall time</strong> from spawning cargo to its exit. Clean scenarios run three times and incremental scenarios five; results show the median.</li>
   <li><strong>CPU time</strong> of cargo and every rustc it starts, from the kernel's child resource usage. Divided by wall time, it gives the threads the build kept busy on average.</li>
   <li><strong>Memory</strong>: system memory and swap sampled every 250 ms, reported as the peak above the level before the run. On Linux, memory pressure (PSI) too.</li>
   <li><strong>Variation</strong>: the coefficient of variation across runs. Above 10%, with more than 100 ms between the slowest and fastest run, the result is flagged and that scenario is left out of rankings.</li>

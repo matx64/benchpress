@@ -251,14 +251,15 @@ pub fn validate_result(result: &BenchResult, registry: &Registry) -> Result<Flag
                 format!("scenario `{}` is missing", expected.id),
             ));
         };
-        if scen.runs.len() < manifest.runs.count as usize {
+        let required = expected.run_count(&manifest.runs);
+        if scen.runs.len() < required as usize {
             return Err(Rejection::new(
                 "missing_runs",
                 format!(
                     "scenario `{}` has {} runs; the suite requires {}",
                     scen.id,
                     scen.runs.len(),
-                    manifest.runs.count
+                    required
                 ),
             ));
         }
@@ -376,7 +377,12 @@ pub(crate) mod tests {
             .scenarios
             .iter()
             .map(|s| {
-                let runs = vec![run(41_000), run(41_200), run(40_900)];
+                let runs: Vec<Run> = [41_000, 41_200, 40_900, 41_100, 40_950]
+                    .into_iter()
+                    .cycle()
+                    .take(s.run_count(&suite.manifest.runs) as usize)
+                    .map(run)
+                    .collect();
                 ScenarioResult {
                     id: s.id.clone(),
                     summary: Summary::from_runs(&runs).expect("runs"),
@@ -544,6 +550,14 @@ pub(crate) mod tests {
                 Err("missing_runs"),
             ),
             (
+                "incremental runs short",
+                |r| {
+                    r.scenarios[1].runs.pop();
+                    resummarize(r);
+                },
+                Err("missing_runs"),
+            ),
+            (
                 "exit failed",
                 |r| r.scenarios[1].runs[0].exit_ok = false,
                 Err("run_failed"),
@@ -607,8 +621,12 @@ pub(crate) mod tests {
             (
                 "variance within timer noise",
                 |r| {
-                    r.scenarios[1].runs = vec![r.scenarios[1].runs[0].clone(); 3];
-                    for (run, ms) in r.scenarios[1].runs.iter_mut().zip([300, 302, 250]) {
+                    r.scenarios[1].runs = vec![r.scenarios[1].runs[0].clone(); 5];
+                    for (run, ms) in r.scenarios[1]
+                        .runs
+                        .iter_mut()
+                        .zip([300, 302, 220, 301, 299])
+                    {
                         run.wall_ms = ms;
                         run.user_ms = ms;
                         run.sys_ms = ms / 10;

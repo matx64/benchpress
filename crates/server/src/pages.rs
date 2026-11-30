@@ -146,11 +146,21 @@ fn tier_json(t: Tier) -> serde_json::Value {
 
 fn suite_json(s: &RegisteredSuite, n: usize) -> serde_json::Value {
     let m = &s.manifest;
+    let counts = m.scenarios.iter().map(|sc| sc.run_count(&m.runs));
+    let (lo, hi) = (
+        counts.clone().min().unwrap_or(m.runs.count),
+        counts.max().unwrap_or(m.runs.count),
+    );
+    let runs = if lo == hi {
+        lo.to_string()
+    } else {
+        format!("{lo} to {hi}")
+    };
     json!({
         "id": m.id, "version": m.version, "key": m.key(), "tier": tier_json(m.tier), "display_name": m.display_name,
         "description": m.description, "project": m.project(), "repo": m.source.repo, "commit": m.source.commit,
         "commit_short": &m.source.commit[..7], "archive_url": m.source.archive_url(), "archive_sha256": m.source.archive_sha256,
-        "toolchain": m.toolchain.channel, "hash": s.hash, "runs": m.runs.count, "disk_gb": m.requirements.disk_gb,
+        "toolchain": m.toolchain.channel, "hash": s.hash, "runs": runs, "disk_gb": m.requirements.disk_gb,
         "minutes": format!("{} to {} minutes", m.requirements.estimated_minutes.min, m.requirements.estimated_minutes.max),
         "build_args": m.build.cargo_args().join(" "),
         "scenarios": m.scenarios.iter().map(|sc| json!({
@@ -451,7 +461,12 @@ async fn machines(
         "machines",
     );
     ctx.insert("suite".into(), suite_json(suite, suite_rows.len()));
-    ctx.insert("suites".into(), state.registry.all().map(|s| json!({"key": s.manifest.key(), "label": format!("{} · {}@{}", s.manifest.display_name, s.manifest.project(), s.manifest.version)})).collect::<Vec<_>>().into());
+    ctx.insert("suites".into(), state.registry.all().filter(|s| {
+        let k = &s.manifest;
+        k.key() == m.key()
+            || state.registry.latest(&k.id).is_some_and(|l| l.manifest.version == k.version)
+            || snap.rows.iter().any(|r| r.suite_id == k.id && r.suite_version == k.version)
+    }).map(|s| json!({"key": s.manifest.key(), "label": format!("{} · {}@{}", s.manifest.display_name, s.manifest.project(), s.manifest.version)})).collect::<Vec<_>>().into());
     ctx.insert("scenario".into(), scenario.clone().into());
     ctx.insert("scenario_label".into(), scenario_label(&scenario).into());
     ctx.insert(
