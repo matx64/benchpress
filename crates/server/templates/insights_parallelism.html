@@ -2,11 +2,11 @@
 {% block main %}
 {% include "insights_nav.html" %}
 <h1 class="display title">How many cores each build uses</h1>
-<p class="lede">Total CPU time divided by wall time gives the number of hardware threads a build kept busy on average. Where that number stays far below the thread count, adding threads does little for that build; per-core speed decides more of the time. Two SMT threads share one core, so a build can keep every core working at about half the thread count.</p>
+<p class="lede">Total CPU time divided by wall time gives the number of hardware threads a build kept busy on average. Where that number stays far below the thread count, adding threads does little for that build; per-core speed decides more of the time. On a CPU with SMT two threads share one core, so a build can keep every core working well below the thread count.</p>
 {% if summary %}<p class="insight-lede mt-5">{{ summary }}</p>{% endif %}
 <section class="section" aria-labelledby="threads-title">
   <h2 id="threads-title">Threads busy on average</h2>
-  <p class="muted mt-3">{{ suite.project }}, {{ suite.display_name|lower }} suite. Bars show the share of the machine's hardware threads in use.</p>
+  <p class="muted mt-3">{{ suite.project }}, {{ suite.display_name|lower }} suite. Bars show the share of the machine's hardware threads in use. A dash means no unflagged result has a steady time or CPU usage for that scenario.</p>
   {% if rows %}
   <div class="chart-scroll mt-5">
   <table class="data stack-sm sm-3">

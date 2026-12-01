@@ -10,7 +10,7 @@
   <li>Downloads the project at a pinned commit, verifies the archive's SHA-256 and extracts it outside your home directory, on disk (<code>/var/tmp</code> on Linux, <code>$TMPDIR</code> on macOS; never a RAM-backed <code>/tmp</code>).</li>
   <li>Fetches dependencies once, untimed. Every measured command then runs with <code>--offline</code>, so the network never affects a result.</li>
   <li>Runs every command from an empty environment plus a short allowlist. <code>RUSTC_WRAPPER</code> (sccache), <code>RUSTFLAGS</code>, custom linkers and other shell settings are ignored, and the run refuses to start if any cargo config file sits above the build directory.</li>
-  <li>Clean scenarios delete the target directory before each run. Incremental scenarios append a new public function to one source file before each run and restore the file afterwards. rustc compiles the new code, and when the file is in a library, every crate that depends on it is checked again before the final link.</li>
+  <li>Clean scenarios delete the target directory before each run. Incremental scenarios append a new public function to one source file before each run, starting from the original file every time, and restore the file afterwards. rustc compiles the new code, and when the file is in a library, every crate that depends on it is checked again before the final link.</li>
   <li>Rests between runs (10 seconds by default), flushes pending disk writes before each run, and records thermal state where the OS reports it.</li>
 </ul>
 

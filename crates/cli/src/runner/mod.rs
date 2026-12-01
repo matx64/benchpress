@@ -60,6 +60,11 @@ impl TouchGuard {
         Ok(TouchGuard { path, original })
     }
 
+    fn restore(&self) -> Result<()> {
+        std::fs::write(&self.path, &self.original)
+            .with_context(|| format!("restoring {}", self.path.display()))
+    }
+
     fn bump(&self, edit: Edit, n: u32) -> Result<()> {
         let mut f = std::fs::OpenOptions::new().append(true).open(&self.path)?;
         f.write_all(edit.text(n).as_bytes())?;
@@ -290,6 +295,12 @@ pub fn run(
                     }
                     let guard = TouchGuard::new(touch)?;
                     for i in 1..=scenario_runs {
+                        if i > 1 {
+                            guard.restore()?;
+                            progress::phase(&label, "resetting build", |_| {
+                                measure::run_untimed(cargo_cmd())
+                            })?;
+                        }
                         guard.bump(scenario.edit, i)?;
                         settle(opts.cooldown)?;
                         let (run, samples) = progress::timed(&label, i, scenario_runs, || {

@@ -8,7 +8,7 @@
 {% endif %}
 <section class="section" aria-labelledby="loop-title">
   <h2 id="loop-title">Median time per configuration</h2>
-  <p class="muted mt-3">{{ suite.project }}, {{ suite.display_name|lower }} suite. Each cell shows the median and how many times as long as the fastest configuration it takes. Bars are relative to the slowest configuration in that column.</p>
+  <p class="muted mt-3">{{ suite.project }}, {{ suite.display_name|lower }} suite. Each cell shows the median and how many times as long as the fastest configuration it takes. Bars are relative to the slowest configuration in that column. A dash means no unflagged result has a steady time for that scenario.</p>
   {% if rows %}
   <div class="chart-scroll mt-5">
   <table class="data stack-sm sm-3">
