@@ -26,9 +26,9 @@ pub fn benchpress_edit_2() -> u64 {
 }
 ```
 
-That is a real code change. rustc type-checks and generates code for the new function, and in a library the crate's public interface changes, so every crate that depends on it is checked again before the binary is relinked. rustc's incremental cache still reuses everything the edit does not affect, as it would for a developer. Each run adds one more function, so every run sees a new change. The CLI restores the original file after the scenario, including after Ctrl-C.
+That is a real code change. rustc type-checks and generates code for the new function, and in a library the crate's public interface changes, so every crate that depends on it is checked again before the binary is relinked. rustc's incremental cache still reuses everything the edit does not affect, as it would for a developer. Before every run after the first, the CLI restores the original file and rebuilds without timing it, so each run measures the same change: one new function in an otherwise unchanged project. The CLI restores the original file after the scenario, including after Ctrl-C.
 
-Suites before version 2 appended a comment instead. A comment changes no code, so those incremental times measure only cargo's checks, rustc's re-verification and the link.
+Version 2 suites kept every earlier function in the file, so each run added one more. In a large crate the times then followed how many functions the file held rather than the machine: on nushell's core library run times rose by about a third in the same pattern on both machines tested. Suites before version 2 appended a comment instead. A comment changes no code, so those incremental times measure only cargo's checks, rustc's re-verification and the link.
 
 Clean scenarios run three times and incremental scenarios five (the `[runs]` table and each scenario's `runs` in the manifest). Incremental runs take seconds, and the extra two keep one slow run from deciding the median. The quick suite also runs one unmeasured warmup build first. The CLI waits 10 seconds between runs by default (`--cooldown`), then flushes pending disk writes so the previous build's output is not written back during the next measurement.
 
