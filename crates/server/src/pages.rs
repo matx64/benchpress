@@ -272,7 +272,7 @@ async fn home(State(state): State<Arc<AppState>>, jar: CookieJar, headers: Heade
         .collect();
     let chart = (!bars.is_empty()).then(|| {
         charts::ranked_bars(
-            &format!("Fastest machines building {}", m.project()),
+            "Fastest machines",
             "Median clean release build time per configuration",
             &bars,
         )
@@ -295,7 +295,7 @@ async fn home(State(state): State<Arc<AppState>>, jar: CookieJar, headers: Heade
         .collect();
     let mut ctx = p.base(
         "Benchpress",
-        "Know what your machine can lift. Compile-time benchmarks from real machines.",
+        "Benchpress times real builds on your machine and shows how it compares with others.",
         "/",
         "home",
     );
@@ -855,6 +855,10 @@ async fn result(
     );
     ctx.insert("nearby".into(), nearby.into());
     ctx.insert(
+        "choices".into(),
+        compare_choices(&snap, suite, Some(&stored.id)),
+    );
+    ctx.insert(
         "date".into(),
         stored.created_at.get(..10).unwrap_or_default().into(),
     );
@@ -956,6 +960,41 @@ async fn resolve_side(
     })
 }
 
+fn compare_choices(
+    snap: &Snapshot,
+    suite: &RegisteredSuite,
+    skip: Option<&str>,
+) -> serde_json::Value {
+    let m = &suite.manifest;
+    let configs: Vec<_> = snap
+        .configs(&m.id, m.version, HEADLINE, &Filter::default())
+        .into_iter()
+        .map(|c| {
+            json!({
+                "value": c.key.token(),
+                "label": format!("{} ({} result{})", c.key.label(), c.n, if c.n == 1 { "" } else { "s" }),
+            })
+        })
+        .collect();
+    let results: Vec<_> = snap
+        .rows
+        .iter()
+        .filter(|r| r.suite_id == m.id && r.suite_version == m.version && Some(r.id.as_str()) != skip)
+        .map(|r| {
+            let parts = [
+                r.machine_name(),
+                Some(r.cpu_family.clone()),
+                Some(format!("{} GB", r.mem_gb)),
+                Some(r.os_name.clone()),
+                r.created_at.get(..10).map(str::to_owned),
+                r.excluded.then(|| "flagged".to_owned()),
+            ];
+            json!({"value": r.id, "label": parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")})
+        })
+        .collect();
+    json!({"configs": configs, "results": results})
+}
+
 /// "B builds 34% faster on clean release (12.3s less)."
 fn phrase(a: &str, b: &str, scenario: &str, ta: u64, tb: u64) -> String {
     if ta == tb {
@@ -990,18 +1029,27 @@ async fn compare(
     let suite = pick_suite(&state, q.get("suite"));
     let mut ctx = p.base(
         "Compare",
-        "Compare two Benchpress results or machine configurations side by side.",
+        "Pick two machines or results and compare their build times side by side.",
         "/compare",
         "compare",
     );
+    let choices = compare_choices(&snap, suite, None);
+    let pick = |side: &str, nth: usize| {
+        q.get(side).filter(|v| !v.is_empty()).cloned().or_else(|| {
+            choices["configs"]
+                .get(nth)
+                .or_else(|| choices["results"].get(nth))
+                .and_then(|o| o["value"].as_str())
+                .map(str::to_owned)
+        })
+    };
     ctx.insert(
-        "a_input".into(),
-        q.get("a").cloned().unwrap_or_default().into(),
+        "picked".into(),
+        json!({"a": pick("a", 0), "b": pick("b", 1)}),
     );
-    ctx.insert(
-        "b_input".into(),
-        q.get("b").cloned().unwrap_or_default().into(),
-    );
+    ctx.insert("suite".into(), suite_json(suite, 0));
+    ctx.insert("suites".into(), insight_suites(&state));
+    ctx.insert("choices".into(), choices);
     let (Some(a), Some(b)) = (
         q.get("a").filter(|v| !v.is_empty()),
         q.get("b").filter(|v| !v.is_empty()),
@@ -1013,11 +1061,11 @@ async fn compare(
         resolve_side(&state, &snap, b, suite).await,
     );
     let (Some(sa), Some(sb)) = (sa, sb) else {
-        ctx.insert("error".into(), "One of those results or configurations was not found. Paste a result link like /r/AbC123xyz9, or pick a configuration from the machines page.".into());
+        ctx.insert("error".into(), "One of those results or configurations no longer exists. Pick two from the lists below.".into());
         return p.render_status(StatusCode::NOT_FOUND, "compare.html", &ctx);
     };
     if sa.suite != sb.suite {
-        ctx.insert("error".into(), format!("These ran different suites ({}@{} and {}@{}). Results are only comparable within the same suite version.", sa.suite.0, sa.suite.1, sb.suite.0, sb.suite.1).into());
+        ctx.insert("error".into(), format!("These ran different suites ({}@{} and {}@{}). Only results from the same suite version can be compared.", sa.suite.0, sa.suite.1, sb.suite.0, sb.suite.1).into());
         return p.render_status(StatusCode::UNPROCESSABLE_ENTITY, "compare.html", &ctx);
     }
     let Some(rs) = state.registry.get(&sa.suite.0, sa.suite.1) else {
@@ -1055,7 +1103,10 @@ async fn compare(
     ctx.insert("title".into(), format!("{} vs {}", sa.name, sb.name).into());
     ctx.insert("a".into(), json!({"name": a_name, "href": sa.href}));
     ctx.insert("b".into(), json!({"name": b_name, "href": sb.href}));
-    ctx.insert("suite".into(), suite_json(rs, 0));
+    if rs.manifest.key() != suite.manifest.key() {
+        ctx.insert("suite".into(), suite_json(rs, 0));
+        ctx.insert("choices".into(), compare_choices(&snap, rs, None));
+    }
     ctx.insert(
         "chart".into(),
         charts::mirrored_bars("Median build time per scenario", &a_name, &b_name, &rows).into(),
@@ -1160,10 +1211,11 @@ async fn insights_edit_loop(
     };
     let summary = match (spread(|c| c.1), spread(|c| c.2)) {
         (Some(clean), Some(edit)) => Some(format!(
-            "Among the {} configurations with both, the slowest takes {} as long as the fastest for {} builds, and {} for {} builds.",
+            "Across {} machines, the slowest takes {} as long as the fastest on a {} build, {} {} as long on an {} build.",
             complete.len(),
             ratio(clean),
             scenario_label(ids[0]).to_lowercase(),
+            if edit < clean { "but only" } else { "and" },
             ratio(edit),
             scenario_label(ids[last]).to_lowercase()
         )),
@@ -1179,7 +1231,7 @@ async fn insights_edit_loop(
                 && clearly_faster(slow.2, fast.2))
             .then(|| {
                 format!(
-                    "Rankings change: {} beats {} on {} but loses on {}.",
+                    "{} is faster than {} on {} builds, but slower on {} builds.",
                     fast.0.key.label(),
                     slow.0.key.label(),
                     scenario_label(ids[0]).to_lowercase(),
@@ -1189,11 +1241,8 @@ async fn insights_edit_loop(
         })
     });
     let mut ctx = p.base(
-        "Clean builds vs the edit loop",
-        &format!(
-            "How much faster hardware speeds up each kind of {} build.",
-            m.project()
-        ),
+        "How much faster is a faster machine?",
+        "Build times per machine for full builds and for rebuilds after a one-file change.",
         "/insights/edit-loop",
         "insights",
     );
@@ -1275,10 +1324,8 @@ async fn insights_parallelism(
             .collect();
         (!parts.is_empty()).then(|| {
             format!(
-                "On {} with {threads} hardware threads ({} result{}), clean builds keep these busy on average: {}.",
+                "The {} has {threads} threads. On average, clean builds keep this many busy: {}.",
                 r.key.cpu_family,
-                r.n,
-                if r.n == 1 { "" } else { "s" },
                 parts.join(", ")
             )
         })
@@ -1305,16 +1352,31 @@ async fn insights_parallelism(
                 "label": scenario_label(id),
                 "median": benchpress_core::format::bytes(crate::stats::percentile(&peaks, 0.5)),
                 "max": benchpress_core::format::bytes(*peaks.last().unwrap_or(&0)),
+                "max_bytes": peaks.last().copied().unwrap_or(0),
                 "n": peaks.len(), "swapped": swapped,
             }))
         })
         .collect();
+    let mem_summary = memory
+        .iter()
+        .filter_map(|s| Some((s["max_bytes"].as_u64()?, s)))
+        .max_by_key(|(b, _)| *b)
+        .map(|(_, s)| {
+            let swapped: u64 = memory.iter().filter_map(|s| s["swapped"].as_u64()).sum();
+            format!(
+                "The most extra memory any build used was {} ({}). {}",
+                s["max"].as_str().unwrap_or_default(),
+                s["label"].as_str().unwrap_or_default().to_lowercase(),
+                if swapped == 0 {
+                    "No result ran short of memory.".to_owned()
+                } else {
+                    format!("Memory ran short {swapped} times, and those builds used swap.")
+                }
+            )
+        });
     let mut ctx = p.base(
-        "How many cores each build uses",
-        &format!(
-            "How many hardware threads and how much memory each {} build keeps busy.",
-            m.project()
-        ),
+        "Do more cores or more RAM help?",
+        "How many CPU threads and how much memory each build uses.",
         "/insights/parallelism",
         "insights",
     );
@@ -1330,6 +1392,7 @@ async fn insights_parallelism(
     ctx.insert("rows".into(), rows.into());
     ctx.insert("summary".into(), summary.into());
     ctx.insert("memory".into(), memory.into());
+    ctx.insert("mem_summary".into(), mem_summary.into());
     p.render("insights_parallelism.html", &ctx)
 }
 
@@ -1356,9 +1419,9 @@ async fn suites(
         headers: &headers,
     };
     let snap = state.snap();
-    let mut list: Vec<&RegisteredSuite> = state.registry.all().collect();
-    list.sort_by_key(|s| (s.manifest.tier, std::cmp::Reverse(s.manifest.version)));
-    let suites: Vec<_> = list
+    let suites: Vec<_> = state
+        .registry
+        .latest_all()
         .into_iter()
         .map(|s| {
             suite_json(

@@ -60,7 +60,13 @@
     <h2 id="compare-title">Compare with…</h2>
     <form class="compare-form mt-5" method="get" action="/compare">
       <input type="hidden" name="a" value="{{ id }}">
-      <label class="field">Another result link or id<input type="search" name="b" placeholder="https://…/r/AbC123xyz9" required></label>
+      <input type="hidden" name="suite" value="{{ suite.key }}">
+      <label class="field">Compare this result with
+        <select name="b" required>
+          {% if choices.configs %}<optgroup label="Configurations, median of their results">{% for o in choices.configs %}<option value="{{ o.value }}">{{ o.label }}</option>{% endfor %}</optgroup>{% endif %}
+          {% if choices.results %}<optgroup label="Single results">{% for o in choices.results %}<option value="{{ o.value }}">{{ o.label }}</option>{% endfor %}</optgroup>{% endif %}
+        </select>
+      </label>
       <button class="btn" type="submit">Compare</button>
     </form>
     {% if nearby %}

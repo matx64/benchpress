@@ -2,7 +2,6 @@
 {% from "macros.html" import tier, install_box %}
 {% block main %}
 <section class="home-hero" aria-labelledby="hero-title">
-  <p class="pill">Compile-time benchmarks from real machines</p>
   <h1 id="hero-title" class="display">How fast does your machine build code?</h1>
   <p class="lede">Benchpress builds real open source projects with pinned compilers, times every build and shows where your machine ranks. One command, no compiler to install, and nothing leaves your machine unless you publish it.</p>
   <div class="hero-cmd">{{ install_box("install-cmd") }}</div>
@@ -38,8 +37,8 @@
 <section class="section" aria-labelledby="board-title">
   <div class="section-head">
     <div>
-      <h2 id="board-title" class="section-title">Fastest machines building {{ suite.project }}</h2>
-      <p class="muted section-sub">{{ tier(suite.tier) }} suite, clean release build, median per configuration.</p>
+      <h2 id="board-title" class="section-title">Fastest machines</h2>
+      <p class="muted section-sub">{{ tier(suite.tier) }} suite, clean release build of {{ suite.project }}. Median per configuration.</p>
     </div>
     {% if chart %}<a class="more" href="/machines?suite={{ suite.key|urlencode }}">All {{ suite.n }} results <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>{% endif %}
   </div>
@@ -53,11 +52,11 @@
 
 <section class="section" aria-labelledby="questions-title">
   <h2 id="questions-title" class="section-title">What the data shows</h2>
-  <p class="muted section-sub">Published results, broken down by the kind of build you actually wait on.</p>
+  <p class="muted section-sub">Answers from every published result.</p>
   <div class="link-cards">
-    <a class="link-card" href="/insights/edit-loop"><strong>Clean builds vs the edit loop</strong><span class="muted">How the gap between machines on a clean build compares with the gap when you change one file.</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-    <a class="link-card" href="/insights/parallelism"><strong>How many cores each build uses</strong><span class="muted">Threads kept busy and memory needed per scenario: where more cores stop paying off.</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-    <a class="link-card" href="/compare"><strong>Compare two machines</strong><span class="muted">Paste two result links and see the difference per scenario.</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+    <a class="link-card" href="/insights/edit-loop"><strong>How much faster is a faster machine?</strong><span class="muted">Build times per machine, for a full build and for a rebuild after you change one file.</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+    <a class="link-card" href="/insights/parallelism"><strong>Do more cores or more RAM help?</strong><span class="muted">How many CPU threads each build uses and how much memory it needs.</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+    <a class="link-card" href="/compare"><strong>Compare two machines</strong><span class="muted">Pick two machines from the published results and see how their build times differ.</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
   </div>
 </section>
 

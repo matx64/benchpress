@@ -83,8 +83,10 @@ Memory type, speed and the number of installed modules are recorded but do not s
 
 The insights pages break results down by scenario:
 
-- **Clean builds vs the edit loop** shows each configuration's median per scenario and how many times as long as the fastest configuration it takes. Incremental builds depend more on single-core speed and the link than on core count, so the gap between two machines there can differ from their gap on a clean build.
-- **How many cores each build uses** shows the threads each scenario keeps busy per configuration, and the peak memory each scenario needs across results.
+- **How much faster is a faster machine?** shows each configuration's median per scenario and how many times as long as the fastest configuration it takes. Incremental builds depend more on single-core speed and the link than on core count, so the gap between two machines there can differ from their gap on a clean build.
+- **Do more cores or more RAM help?** shows the threads each scenario keeps busy per configuration, and the peak memory each scenario needs across results.
+
+The compare page lists the configurations and results of one suite version, so any two of them can be compared without a link.
 
 ## What a result contains
 
