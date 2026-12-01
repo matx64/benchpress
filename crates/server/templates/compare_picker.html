@@ -1,0 +1,22 @@
+<form class="filters" method="get" action="/compare" data-auto>
+  <label class="field">Suite
+    <select name="suite">{% for s in suites %}<option value="{{ s.key }}"{% if s.key == suite.key %} selected{% endif %}>{{ s.label }}</option>{% endfor %}</select>
+  </label>
+  <button class="btn" type="submit">Apply</button>
+</form>
+{% if choices.configs or choices.results %}
+<form class="compare-form mt-5" method="get" action="/compare">
+  <input type="hidden" name="suite" value="{{ suite.key }}">
+  {% for side in ["a", "b"] %}
+  <label class="field">{{ side|upper }}
+    <select name="{{ side }}" required>
+      {% if choices.configs %}<optgroup label="Configurations, median of their results">{% for o in choices.configs %}<option value="{{ o.value }}"{% if o.value == picked[side] %} selected{% endif %}>{{ o.label }}</option>{% endfor %}</optgroup>{% endif %}
+      {% if choices.results %}<optgroup label="Single results">{% for o in choices.results %}<option value="{{ o.value }}"{% if o.value == picked[side] %} selected{% endif %}>{{ o.label }}</option>{% endfor %}</optgroup>{% endif %}
+    </select>
+  </label>
+  {% endfor %}
+  <button class="btn" type="submit">Compare</button>
+</form>
+{% else %}
+<div class="empty mt-5"><strong>No results for this suite yet.</strong>Run benchpress and publish a result to compare it with others.</div>
+{% endif %}

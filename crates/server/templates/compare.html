@@ -16,14 +16,14 @@
   </tbody>
 </table>
 <p class="muted mt-3"><small>Negative percentages mean B is faster than A.</small></p>
+<section class="section" aria-labelledby="again-title">
+  <h2 id="again-title">Compare something else</h2>
+  <div class="mt-5">{% include "compare_picker.html" %}</div>
+</section>
 {% else %}
 <h1 class="display title">Compare</h1>
-<p class="lede">Two results, or two configurations from the machines page, side by side. Only results from the same suite version are comparable.</p>
+<p class="lede">Pick two machines and see how long each takes per build. A configuration is every published result with the same CPU, memory size and operating system, so its times are medians across those results. You can also compare single results.</p>
 {% if error %}<p class="notice mt-5" role="alert">{{ error }}</p>{% endif %}
+<div class="mt-7">{% include "compare_picker.html" %}</div>
 {% endif %}
-<form class="compare-form mt-7" method="get" action="/compare">
-  <label class="field">A<input type="search" name="a" value="{{ a_input }}" placeholder="Result link or id" required></label>
-  <label class="field">B<input type="search" name="b" value="{{ b_input }}" placeholder="Result link or id" required></label>
-  <button class="btn" type="submit">Compare</button>
-</form>
 {% endblock %}

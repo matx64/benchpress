@@ -89,8 +89,8 @@
   .skip { position: absolute; left: var(--bp-space-4); top: -4rem; background: var(--bp-you); color: var(--bp-on-you); padding: var(--bp-space-2) var(--bp-space-4); border-radius: var(--bp-radius); z-index: 10; }
   .skip:focus { top: var(--bp-space-4); }
 
-  .tier { display: inline-flex; align-items: center; gap: 0.15rem; font-weight: var(--bp-weight-strong); color: var(--bp-text); }
-  .tier svg { width: 1.25em; height: 1.25em; }
+  .tier { display: inline-flex; align-items: baseline; gap: 0.15rem; font-weight: var(--bp-weight-strong); color: var(--bp-text); }
+  .tier svg { width: 1.25em; height: 1.25em; align-self: center; }
   .tier-quick svg { color: var(--bp-tier-quick); }
   .tier-standard svg { color: var(--bp-tier-standard); }
   .tier-heavy svg { color: var(--bp-tier-heavy); }
@@ -229,7 +229,7 @@
   .pill { display: inline-flex; align-items: center; padding: var(--bp-space-1) var(--bp-space-3); border: 1px solid var(--bp-line); border-radius: 999px; background: var(--bp-surface); color: var(--bp-text-muted); font-size: var(--bp-size-xs); }
   .section-title { font-size: clamp(var(--bp-size-md), 3vw, var(--bp-size-lg)); }
   .section-sub { margin-top: var(--bp-space-2); max-width: 70ch; }
-  .section-sub .tier { vertical-align: -0.2em; margin-right: var(--bp-space-1); }
+  .section-sub .tier { margin-right: var(--bp-space-1); }
   .more { display: inline-flex; align-items: center; gap: var(--bp-space-1); white-space: nowrap; text-decoration: none; font-weight: var(--bp-weight-strong); font-size: var(--bp-size-xs); }
   .more:hover { text-decoration: underline; }
   .more .icon { width: 16px; height: 16px; transition: transform var(--bp-duration) var(--bp-ease); }
@@ -287,8 +287,8 @@
   .you-key { font-weight: var(--bp-weight-strong); white-space: nowrap; }
   .you-key svg { display: inline-block; width: 16px; height: 16px; vertical-align: -2px; margin-right: var(--bp-space-2); }
   .compare-form { display: flex; gap: var(--bp-space-3); align-items: end; flex-wrap: wrap; }
-  .compare-form .field { flex: 1 1 16rem; }
-  .compare-form .field input { width: 100%; }
+  .compare-form .field { flex: 1 1 16rem; min-width: 0; }
+  .compare-form .field select { width: 100%; min-width: 0; }
   .nearby { list-style: none; padding: 0; margin-top: var(--bp-space-4); display: grid; gap: var(--bp-space-2); }
   .compare-summary { font-size: clamp(var(--bp-size-md), 2.6vw, var(--bp-size-xl)); max-width: 40ch; margin-block: var(--bp-space-5) var(--bp-space-7); }
   .faster { color: var(--bp-positive); }

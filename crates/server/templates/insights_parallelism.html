@@ -1,16 +1,16 @@
 {% extends "base.html" %}
 {% block main %}
 {% include "insights_nav.html" %}
-<h1 class="display title">How many cores each build uses</h1>
-<p class="lede">Total CPU time divided by wall time gives the number of hardware threads a build kept busy on average. Where that number stays far below the thread count, adding threads does little for that build; per-core speed decides more of the time. On a CPU with SMT two threads share one core, so a build can keep every core working well below the thread count.</p>
-{% if summary %}<p class="insight-lede mt-5">{{ summary }}</p>{% endif %}
+<h1 class="display title">Do more cores or more RAM help?</h1>
+<p class="lede">More CPU cores only help if a build can use them. If a build keeps 4 threads busy, a CPU with 24 threads won't finish it much sooner than one with 12 and the same speed per core. Memory works the same way: once a machine has more free memory than the build needs, adding RAM doesn't make it faster.</p>
+{% if summary or mem_summary %}<p class="insight-lede mt-5">{{ summary or "" }} {{ mem_summary or "" }}</p>{% endif %}
 <section class="section" aria-labelledby="threads-title">
-  <h2 id="threads-title">Threads busy on average</h2>
-  <p class="muted mt-3">{{ suite.project }}, {{ suite.display_name|lower }} suite. Bars show the share of the machine's hardware threads in use. A dash means no unflagged result has a steady time or CPU usage for that scenario.</p>
+  <h2 id="threads-title">CPU threads in use</h2>
+  <p class="muted mt-3">{{ suite.project }}, {{ suite.display_name|lower }} suite. Each cell shows how many threads the build kept busy on average and what share of the machine's threads that is. A dash means there is no reliable measurement yet.</p>
   {% if rows %}
   <div class="chart-scroll mt-5">
   <table class="data stack-sm sm-3">
-    <thead><tr><th scope="col">Configuration</th><th scope="col" class="r">Threads</th>{% for s in scenarios %}<th scope="col">{{ s }}</th>{% endfor %}</tr></thead>
+    <thead><tr><th scope="col">Machine</th><th scope="col" class="r">Threads</th>{% for s in scenarios %}<th scope="col">{{ s }}</th>{% endfor %}</tr></thead>
     <tbody>{% for r in rows %}
       <tr>
         <td class="strong full"><a href="{{ r.href }}">{{ r.label }}</a></td>
@@ -21,12 +21,12 @@
   </table>
   </div>
   {% else %}
-  <div class="empty mt-5"><strong>No results for this suite yet.</strong>Run benchpress and publish to add the first configuration.</div>
+  <div class="empty mt-5"><strong>No results for this suite yet.</strong>Run benchpress and publish a result to add the first machine.</div>
   {% endif %}
 </section>
 <section class="section" aria-labelledby="mem-title">
   <h2 id="mem-title">Memory each build needs</h2>
-  <p class="muted mt-3">Peak system memory in use above the level before the build, across all unflagged results. Swap counts results that pushed more than 256 MB into swap.</p>
+  <p class="muted mt-3">Extra memory in use at the busiest point of each build, compared with before it started. If your machine has this much free, more RAM won't speed the build up. The swap column counts results where memory ran short and the build moved more than 256 MB to swap.</p>
   {% if memory %}
   <table class="data stack-sm sm-3 mt-5">
     <thead><tr><th scope="col">Scenario</th><th scope="col" class="r">Median peak</th><th scope="col" class="r">Highest peak</th><th scope="col" class="r">Used swap</th></tr></thead>
