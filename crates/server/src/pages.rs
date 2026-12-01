@@ -140,22 +140,23 @@ fn html_response(status: StatusCode, html: String, headers: &HeaderMap) -> Respo
     res
 }
 
+fn count_range(counts: impl Iterator<Item = usize> + Clone) -> Option<String> {
+    let (lo, hi) = (counts.clone().min()?, counts.max()?);
+    Some(if lo == hi {
+        lo.to_string()
+    } else {
+        format!("{lo} to {hi}")
+    })
+}
+
 fn tier_json(t: Tier) -> serde_json::Value {
     json!({ "id": t.as_str(), "label": t.label() })
 }
 
 fn suite_json(s: &RegisteredSuite, n: usize) -> serde_json::Value {
     let m = &s.manifest;
-    let counts = m.scenarios.iter().map(|sc| sc.run_count(&m.runs));
-    let (lo, hi) = (
-        counts.clone().min().unwrap_or(m.runs.count),
-        counts.max().unwrap_or(m.runs.count),
-    );
-    let runs = if lo == hi {
-        lo.to_string()
-    } else {
-        format!("{lo} to {hi}")
-    };
+    let runs = count_range(m.scenarios.iter().map(|sc| sc.run_count(&m.runs) as usize))
+        .unwrap_or_else(|| m.runs.count.to_string());
     json!({
         "id": m.id, "version": m.version, "key": m.key(), "tier": tier_json(m.tier), "display_name": m.display_name,
         "description": m.description, "project": m.project(), "repo": m.source.repo, "commit": m.source.commit,
@@ -671,6 +672,8 @@ async fn result(
     let opt = |v: &Option<String>| v.clone().unwrap_or_else(|| "Unknown".into());
     let env = &r.environment;
     let hw_machine = &r.hardware.machine;
+    let runs = count_range(r.scenarios.iter().map(|s| s.runs.len()))
+        .unwrap_or_else(|| r.settings.runs.to_string());
     let mut details = vec![
         (
             "CPU",
@@ -745,7 +748,7 @@ async fn result(
             "Runs",
             format!(
                 "{} per scenario, {}s cooldown",
-                r.settings.runs, r.settings.cooldown_secs
+                runs, r.settings.cooldown_secs
             ),
         ),
         (
@@ -783,9 +786,18 @@ async fn result(
             .filter_map(|row| row.scenario(&headline).map(|s| (row, s.median_wall_ms)))
             .collect();
         v.sort_by_key(|(_, t)| t.abs_diff(this));
+        let mut seen = BTreeSet::new();
         v.into_iter()
+            .map(|(row, t)| {
+                (
+                    row,
+                    t,
+                    format!("{} · {} GB · {}", row.cpu_family, row.mem_gb, row.os_name),
+                )
+            })
+            .filter(|(_, _, label)| seen.insert(label.clone()))
             .take(4)
-            .map(|(row, t)| json!({"id": row.id, "label": format!("{} · {} GB · {}", row.cpu_family, row.mem_gb, row.os_name), "time": duration_ms(t)}))
+            .map(|(row, t, label)| json!({"id": row.id, "label": label, "time": duration_ms(t)}))
             .collect()
     };
     let title = format!(
@@ -817,6 +829,7 @@ async fn result(
     ctx.insert("machine".into(), machine.into());
     ctx.insert("os".into(), os_label(r).into());
     ctx.insert("suite".into(), suite_json(suite, others.len() + 1));
+    ctx.insert("runs".into(), runs.into());
     ctx.insert("strip".into(), strip.into());
     ctx.insert("comparison".into(), comparison.into());
     ctx.insert("scenarios".into(), scen.into());
