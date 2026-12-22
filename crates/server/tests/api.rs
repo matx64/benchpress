@@ -80,7 +80,7 @@ async fn submit_show_unpublish() {
                 .method(method)
                 .uri(path)
                 .header("content-type", "application/json")
-                .header("fly-client-ip", CLIENT_IP);
+                .header("cf-connecting-ip", CLIENT_IP);
             if let Some(t) = token {
                 req = req.header("authorization", format!("Bearer {t}"));
             }
@@ -295,6 +295,23 @@ async fn submit_show_unpublish() {
         assert_eq!(status, s.status, "{}: {json}", s.name);
         if let Some(code) = s.code {
             assert_eq!(json["code"], code, "{}: {json}", s.name);
+        }
+        if status == StatusCode::NO_CONTENT {
+            sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
+                .execute(&state.pool)
+                .await
+                .unwrap();
+            let gone = if s.token == Some("own") {
+                &id
+            } else {
+                &other_id
+            };
+            let file = std::fs::read(&db_path).unwrap();
+            assert!(
+                !file.windows(gone.len()).any(|w| w == gone.as_bytes()),
+                "{}: unpublished result still readable in the database file",
+                s.name
+            );
         }
     }
     assert!(

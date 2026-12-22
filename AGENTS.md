@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Benchpress times software builds on a user's machine and publishes the results to benchpress.matx.dev. This file is a map. Follow the references into the code, which is the source of truth.
+Benchpress times software builds on a user's machine and publishes the results to benchpress.systems. This file is a map. Follow the references into the code, which is the source of truth.
 
 ## Checks
 
@@ -24,7 +24,7 @@ Also run `shellcheck run.sh` when you change `run.sh`. [CONTRIBUTING.md](CONTRIB
 | `xtask` | `cargo xtask suites-lock` |
 | `suites/` | Suite manifests `<id>@<version>.toml` and `suites.lock` |
 | `run.sh` | Launcher that the curl command fetches |
-| `Dockerfile`, `fly.toml`, `.github/workflows/` | Server deployment on Fly.io, release pipeline |
+| `Dockerfile`, `config/`, `.kamal/`, `.github/workflows/` | Server deployment with Kamal, backups, release pipeline |
 
 ## Where things live
 

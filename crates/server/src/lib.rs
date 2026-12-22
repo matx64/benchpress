@@ -49,7 +49,6 @@ impl Config {
                 .unwrap_or_else(|| "0.0.0.0:8080".into())
                 .parse()
                 .context("BENCHPRESS_BIND")?,
-            // TODO(decision): final domain.
             public_url: var("BENCHPRESS_PUBLIC_URL")
                 .unwrap_or_else(|| "http://localhost:8080".into())
                 .trim_end_matches('/')
@@ -108,7 +107,7 @@ impl AppState {
     }
 }
 
-/// Rate-limit key: the client IP from Fly's `Fly-Client-IP`, else the peer address, widened to its /64 for IPv6 since one host usually owns the whole prefix.
+/// Rate-limit key: the client IP from Cloudflare's `CF-Connecting-IP`, else the peer address, widened to its /64 for IPv6 since one host usually owns the whole prefix.
 #[derive(Clone, Copy)]
 struct NetworkKey;
 
@@ -121,7 +120,7 @@ impl tower_governor::key_extractor::KeyExtractor for NetworkKey {
     ) -> Result<Self::Key, tower_governor::GovernorError> {
         let ip = req
             .headers()
-            .get("fly-client-ip")
+            .get("cf-connecting-ip")
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.trim().parse::<std::net::IpAddr>().ok())
             .or_else(|| {
