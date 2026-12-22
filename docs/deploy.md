@@ -44,16 +44,18 @@ Workflows run only when you publish a GitHub release, so pushes to `main` cost n
 `.github/workflows/release.yml` then:
 
 1. marks the release as a pre-release, so GitHub's "latest" keeps pointing at the previous release while this one builds;
-2. runs the CI workflow;
-3. builds the CLI for every target and uploads the archives, their checksums, `SHA256SUMS` and a copy of `run.sh` pinned to the new tag;
+2. runs the CI workflow, the CLI builds for every target and the server image build (`.github/workflows/image.yml`) at the same time;
+3. once CI and the CLI builds pass, uploads the archives, their checksums, `SHA256SUMS` and a copy of `run.sh` pinned to the new tag;
 4. marks the release as latest, unless you published it as a pre-release;
-5. calls `.github/workflows/deploy.yml`.
+5. calls `.github/workflows/deploy.yml`, which starts the image from step 2.
+
+The jobs use no build cache. GitHub does not share caches between tags, so a release could never read one.
 
 The server rejects result fields it does not know, and step 4 runs before the deploy. When a release adds fields to the result document, a client from it cannot publish until the deploy finishes. Deploy the server first by hand, from the Actions tab, when that window matters. Rolling the server back past such a release breaks the pages of results stored with the new fields, because the older server cannot read them.
 
-Every release that is not a pre-release ends up as latest, even if you unticked "Set as the latest release". Releases run one at a time. If the tag check or CI fails, the release stays a pre-release without archives. Fix the problem, delete the release and its tag, and publish again.
+Every release that is not a pre-release ends up as latest, even if you unticked "Set as the latest release". Releases run one at a time. If the tag check or CI fails, the release stays a pre-release without archives and nothing is deployed, although the server image may already be on GHCR. Fix the problem, delete the release and its tag, and publish again.
 
-Deploy joins the tailnet, builds `Dockerfile`, pushes the image to `ghcr.io/matx64/benchpress` and runs `kamal deploy`. You can also start it by hand from the Actions tab. Images are tagged with the commit hash. To go back to an earlier one that is still on the VPS, run `kamal rollback <commit>` with the deploy secrets in the environment.
+The image workflow builds `Dockerfile` and pushes it to `ghcr.io/matx64/benchpress`. It has no access to the deploy secrets. Deploy joins the tailnet and runs `kamal deploy --skip-push`. You can also start it by hand from the Actions tab, and then it builds the image first. Images are tagged with the commit hash. To go back to an earlier one that is still on the VPS, run `kamal rollback <commit>` with the deploy secrets in the environment.
 
 ### The run command
 

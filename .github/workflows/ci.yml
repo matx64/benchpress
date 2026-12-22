@@ -18,9 +18,8 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
@@ -28,16 +27,15 @@ jobs:
   deny:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: EmbarkStudios/cargo-deny-action@v2
 
   launcher:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: shellcheck run.sh
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
       - run: cargo build -p benchpress --locked
       - name: Run from a local mirror
         run: |
@@ -58,18 +56,16 @@ jobs:
           test -z "$(ls -A "$TMPDIR")"
 
   e2e:
-    needs: rust
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
       BENCHPRESS_SERVER: http://127.0.0.1:8080
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: |
           echo "BENCHPRESS_DATA_DIR=$RUNNER_TEMP/data" >> "$GITHUB_ENV"
           echo "BENCHPRESS_CACHE_DIR=$RUNNER_TEMP/cache" >> "$GITHUB_ENV"
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
       - run: cargo build --workspace --locked
       - name: Start the server
         run: |

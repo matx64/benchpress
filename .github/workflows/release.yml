@@ -25,7 +25,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
         run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
@@ -36,8 +36,15 @@ jobs:
     needs: version
     uses: ./.github/workflows/ci.yml
 
+  image:
+    needs: version
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/image.yml
+
   build:
-    needs: ci
+    needs: version
     strategy:
       fail-fast: false
       matrix:
@@ -50,13 +57,10 @@ jobs:
             os: macos-latest
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y musl-tools
       - run: rustup toolchain install && rustup target add ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: ${{ matrix.target }}
       - if: runner.os == 'Linux'
         run: echo "CC_$(echo '${{ matrix.target }}' | tr '-' '_')=musl-gcc" >> "$GITHUB_ENV"
       - run: cargo build -p benchpress --profile release-cli --locked --target ${{ matrix.target }}
@@ -65,21 +69,21 @@ jobs:
           asset="benchpress-${{ matrix.target }}.tar.gz"
           tar -czf "$asset" -C "target/${{ matrix.target }}/release-cli" benchpress
           shasum -a 256 "$asset" > "$asset.sha256"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.target }}
           path: benchpress-${{ matrix.target }}.tar.gz*
 
   upload:
-    needs: build
+    needs: [ci, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: src
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
@@ -101,7 +105,7 @@ jobs:
         run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest
 
   deploy:
-    needs: upload
+    needs: [upload, image]
     permissions:
       contents: read
       packages: write

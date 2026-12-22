@@ -12,16 +12,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    environment: production
+  image:
+    if: github.event_name == 'workflow_dispatch'
     permissions:
       contents: read
       packages: write
+    uses: ./.github/workflows/image.yml
+
+  deploy:
+    needs: image
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production
+    permissions:
+      contents: read
+      packages: read
       id-token: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
         with:
           oauth-client-id: ${{ vars.TS_CLIENT_ID }}
@@ -49,5 +58,4 @@ jobs:
             -e KAMAL_REGISTRY_PASSWORD -e ORIGIN_CERT -e ORIGIN_KEY -e BENCHPRESS_ADMIN_TOKEN \
             -v "$PWD:/workdir" \
             -v "$HOME/.ssh:/root/.ssh:ro" \
-            -v /var/run/docker.sock:/var/run/docker.sock \
-            "$KAMAL_IMAGE" deploy
+            "$KAMAL_IMAGE" deploy --skip-push
