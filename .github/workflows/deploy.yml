@@ -14,10 +14,40 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     environment: production
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: superfly/flyctl-actions/setup-flyctl@master
-      - run: flyctl deploy --remote-only
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ vars.TS_CLIENT_ID }}
+          audience: ${{ vars.TS_AUDIENCE }}
+          tags: tag:ci
+          ping: vps
+      - name: Set up SSH
         env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
+          echo 'vps ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEoEjWLiWY8bfg+zneM9nhTi3Yg4v7UPzS2BcmEQLzUo' >> ~/.ssh/known_hosts
+          printf 'Host vps\n  HostName %s\n  HostKeyAlias vps\n' "$(tailscale ip -4 vps)" > ~/.ssh/config
+      - name: Deploy with Kamal
+        env:
+          KAMAL_REGISTRY_PASSWORD: ${{ github.token }}
+          ORIGIN_CERT: ${{ secrets.ORIGIN_CERT }}
+          ORIGIN_KEY: ${{ secrets.ORIGIN_KEY }}
+          BENCHPRESS_ADMIN_TOKEN: ${{ secrets.BENCHPRESS_ADMIN_TOKEN }}
+          KAMAL_IMAGE: ghcr.io/basecamp/kamal:v2.13.0@sha256:ed9c89a4d8fb89236467141e4aea660206f363e45c68d949b8e043ee48209a90
+        run: |
+          docker run --rm --network host \
+            -e KAMAL_REGISTRY_PASSWORD -e ORIGIN_CERT -e ORIGIN_KEY -e BENCHPRESS_ADMIN_TOKEN \
+            -v "$PWD:/workdir" \
+            -v "$HOME/.ssh:/root/.ssh:ro" \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            "$KAMAL_IMAGE" deploy

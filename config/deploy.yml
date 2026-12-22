@@ -1,0 +1,63 @@
+service: benchpress
+image: matx64/benchpress
+
+servers:
+  web:
+    hosts: [vps]
+    options:
+      memory: 512m
+
+proxy:
+  run:
+    log_max_size: ""
+    options:
+      log-driver: none
+  hosts:
+    - benchpress.systems
+    - benchpress.matx.dev
+  app_port: 8080
+  ssl:
+    certificate_pem: ORIGIN_CERT
+    private_key_pem: ORIGIN_KEY
+  healthcheck:
+    path: /healthz
+
+registry:
+  server: ghcr.io
+  username: matx64
+  password: [KAMAL_REGISTRY_PASSWORD]
+
+builder:
+  arch: amd64
+  driver: docker
+
+env:
+  clear:
+    BENCHPRESS_PUBLIC_URL: https://benchpress.systems
+  secret: [BENCHPRESS_ADMIN_TOKEN]
+
+volumes:
+  - /var/lib/benchpress:/data
+
+accessories:
+  litestream:
+    image: litestream/litestream:0.5.21
+    host: vps
+    cmd: replicate
+    files:
+      - config/litestream.yml:/etc/litestream.yml:ro
+    volumes:
+      - /var/lib/benchpress:/data
+    env:
+      clear:
+        R2_BUCKET: benchpress-backups
+      secret:
+        - R2_ENDPOINT
+        - LITESTREAM_ACCESS_KEY_ID
+        - LITESTREAM_SECRET_ACCESS_KEY
+
+ssh:
+  user: deploy
+
+drain_timeout: 5
+stop_timeout: 10

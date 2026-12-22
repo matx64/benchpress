@@ -10,10 +10,10 @@ use serde::{Deserialize, Serialize};
 use crate::output::{self, Role, paint};
 use crate::{fetch, paths};
 
-/// Base URL of the website. TODO(decision): final domain.
+/// Base URL of the website.
 pub fn server_url() -> String {
     std::env::var("BENCHPRESS_SERVER")
-        .unwrap_or_else(|_| "https://benchpress.matx.dev".into())
+        .unwrap_or_else(|_| "https://benchpress.systems".into())
         .trim_end_matches('/')
         .to_owned()
 }

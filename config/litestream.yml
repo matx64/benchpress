@@ -1,0 +1,12 @@
+snapshot:
+  interval: 24h
+  retention: 672h
+
+dbs:
+  - path: /data/benchpress.db
+    replica:
+      type: s3
+      bucket: ${R2_BUCKET}
+      path: benchpress
+      endpoint: ${R2_ENDPOINT}
+      region: auto
