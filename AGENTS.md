@@ -1,71 +1,64 @@
-# AGENTS.md
+# Benchpress
 
-Benchpress times software builds on a user's machine and publishes the results to benchpress.systems. This file is a map. Follow the references into the code, which is the source of truth.
-
-## Checks
-
-Run all three before you commit. CI runs only on published releases, so nothing else catches a failure.
-
-```sh
-cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-```
-
-Also run `shellcheck run.sh` when you change `run.sh`. [CONTRIBUTING.md](CONTRIBUTING.md#running-the-site-locally) shows how to run the site locally.
+Benchpress times software builds on a user's machine and publishes the results to benchpress.systems. The code is the source of truth. This file holds what the code cannot tell you.
 
 ## Layout
 
 | Path | What it holds |
 | --- | --- |
-| `crates/core` | Shared by CLI and server: result schema, suite manifests, hashing, validation |
-| `crates/cli` | The `benchpress` binary |
-| `crates/server` | Website and API, one binary with one SQLite file |
+| `crates/core` | Shared by CLI and server: result schema, suite manifests, hashing, validation, flags |
+| `crates/cli` | The `benchpress` binary: menu, runner, toolchains, hardware probes, publishing |
+| `crates/server` | Website and API: one binary, one SQLite file, server-rendered templates and SVG charts |
 | `xtask` | `cargo xtask suites-lock` |
 | `suites/` | Suite manifests `<id>@<version>.toml` and `suites.lock` |
-| `run.sh` | Launcher that the curl command fetches |
-| `Dockerfile`, `config/`, `.kamal/`, `.github/workflows/` | Server deployment with Kamal, backups, release pipeline |
+| `run.sh` | The launcher behind `curl … \| sh`, and the only way users run Benchpress |
+| `Dockerfile`, `config/`, `.kamal/`, `.github/workflows/` | Deployment, backups and releases, explained in [docs/deploy.md](docs/deploy.md) |
 
-## Where things live
+## Checks
 
-Core:
+Run these before you commit. CI runs only on published releases or when started by hand from the Actions tab, so nothing else catches a failure.
 
-- Result document: `BenchResult` in `crates/core/src/result.rs`, schema version `RESULT_SCHEMA_VERSION`.
-- Suite manifest: `SuiteManifest` in `crates/core/src/suite.rs`. Embedded suites and the lockfile: `Registry` in `crates/core/src/registry.rs`.
-- Hashes and fingerprints: `crates/core/src/hash.rs`.
-- Server-side validation and flags: `validate_result`, `Rejection`, `Flag` and `is_outlier` in `crates/core/src/validate.rs`.
-- User-facing advice per flag: `hints` in `crates/core/src/hints.rs`.
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+shellcheck run.sh   # when you change run.sh
+```
 
-CLI:
+[CONTRIBUTING.md](CONTRIBUTING.md) shows how to run the site locally and how to add a suite.
 
-- Commands: `Command` in `crates/cli/src/main.rs`, handlers in `crates/cli/src/commands/`. The menu is `commands/menu.rs`, local data management is `commands/data.rs`.
-- Running a suite: `runner::run` in `crates/cli/src/runner/mod.rs`, timing in `runner/measure.rs`, the clean cargo environment in `runner/env.rs` (`Isolation`).
-- Toolchains: `toolchain::ensure` in `crates/cli/src/toolchain/mod.rs`.
-- Hardware and OS probes: `crates/cli/src/probe/` (`linux.rs`, `macos.rs`).
-- Paths and cache layout: `crates/cli/src/paths.rs`.
-- Ctrl+C and signals: `crates/cli/src/interrupt.rs`.
-- Terminal output, prompts, `--json`: `crates/cli/src/output.rs`.
-- Publishing and unpublishing: `crates/cli/src/submit.rs`.
+## Never
 
-Server:
+- Edit a published suite manifest. Results from the old text would no longer match their suite. Add a new version.
+- Rename a `Rejection` code. Released clients depend on them.
+- Add a field to the published result that identifies a person or machine: username, hostname, serial number, IP address or file path.
+- Log IP addresses, request bodies, query strings or delete tokens on the server.
+- Add an install path, a manual download or a self-update. Benchpress runs only through `run.sh` and leaves no binary behind.
 
-- Router, config, rate limit, snapshot refresh: `app`, `Config` and `AppState::refresh` in `crates/server/src/lib.rs`.
-- API handlers: `crates/server/src/api.rs`. Storage and migrations: `crates/server/src/db.rs`, `crates/server/migrations/`.
-- Aggregates and outlier marking: `Snapshot` and `mark_outliers` in `crates/server/src/stats.rs`.
-- Pages: `routes` in `crates/server/src/pages.rs`, templates in `crates/server/templates/`, shared template globals in `crates/server/src/views.rs`.
-- SVG charts: `crates/server/src/charts.rs`. Share images: `crates/server/src/og.rs`.
-- Static files, `RUN_URL` and `SCRIPT_SOURCE_URL`: `crates/server/src/assets.rs`, `crates/server/static/`.
-- Fake data for local work: `crates/server/src/seed.rs`.
+Adding any field to the result document has a deploy order. The server rejects fields it does not know, so read [Releases](docs/deploy.md#releases) first.
 
-Tests: unit tables sit next to the code they cover, plus `crates/cli/tests/pipeline.rs` and `crates/server/tests/api.rs`.
+## Code
 
-## Rules
+- `benchpress-core` returns typed errors with `thiserror`. The binaries use `anyhow` and add context at each boundary.
+- Outside tests, use `expect` only for an invariant the code just established, and name it in the message.
+- The CLI writes to the terminal only through `crates/cli/src/output.rs`, which handles `NO_COLOR` and `--json`. With `--json`, stdout carries only the JSON document.
+- When the CLI tells the user to run a command, build the text with `output::command` or `output::later`. Users have no `benchpress` on their `PATH`.
+- Every public item in `benchpress-core` has a doc comment. Other comments are rare and explain why.
+- Allow a Clippy lint in the workspace `Cargo.toml` when it fights the codebase, not with scattered attributes.
+- Pages work without JavaScript. Colors come only from the `--bp-*` tokens in `static/tokens.css`, and yellow (`--bp-you`) is only for the viewer's own result, focus and text selection.
 
-- Follow [docs/conventions.md](docs/conventions.md) for errors, output, logging, code style and tests.
-- Keep comments to a minimum. The exception is the doc comment every public item in `benchpress-core` needs.
-- Never edit a published suite manifest. Add a new version and run `cargo xtask suites-lock`. See [docs/adding-a-suite.md](docs/adding-a-suite.md).
-- Never rename a `Rejection` code. Clients depend on them.
-- A published result must not gain fields that identify a person or machine: username, hostname, serial number, IP address or file path.
-- Keep the test suite small. Add a row to an existing table test before you write a new test, and test contracts only.
-- Benchpress runs only through `run.sh`, with nothing installed. Do not add an install path, a manual download or a self-update.
-- Update the docs that describe a change in the same commit: [README.md](README.md) for users, [docs/methodology.md](docs/methodology.md) for measurement, validation and comparison, [docs/deploy.md](docs/deploy.md) for the server and releases. The website's about and start pages (`crates/server/templates/about.html`, `start.html`) repeat parts of the methodology and README, so keep them in step.
+## Tests
+
+Keep the suite small and test contracts only: suite hashes, validation, privacy of a result, isolation from the user's cargo settings, outlier grouping, and submit and unpublish. Add a row to an existing table test before you write a new test. Do not snapshot HTML or SVG.
+
+## Documentation
+
+Update the one place that covers a change, in the same commit. Do not add files or repeat a fact in two places.
+
+| Covers | Lives in |
+| --- | --- |
+| What Benchpress is, how to run it, commands | [README.md](README.md) |
+| What the launcher does and where data goes | `crates/server/templates/start.html` |
+| Measurement, flags, validation, comparisons, privacy | `crates/server/templates/about.html`, with flag texts from `Flag::explain` |
+| Local setup and adding a suite | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| Server, releases and backups | [docs/deploy.md](docs/deploy.md) |

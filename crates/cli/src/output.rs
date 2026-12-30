@@ -18,7 +18,7 @@ enum Depth {
     True,
 }
 
-/// Brand roles from `BRAND.md`'s terminal table.
+/// Terminal color roles.
 #[derive(Clone, Copy)]
 pub enum Role {
     Muted,
@@ -199,12 +199,21 @@ pub fn set_menu_mode(on: bool) {
     MENU_MODE.store(on, Ordering::Relaxed);
 }
 
-/// Point the user at a later action: the menu when launched by `run.sh`, a command otherwise.
-pub fn later(command: &str, menu: &str) -> String {
-    if MENU_MODE.load(Ordering::Relaxed) || crate::paths::ephemeral() {
+/// A command the user can paste. `run.sh` leaves no `benchpress` on the `PATH`.
+pub fn command(args: &str) -> String {
+    if crate::paths::ephemeral() {
+        format!("`curl -fsSL https://benchpress.systems/run | sh -s -- {args}`")
+    } else {
+        format!("`benchpress {args}`")
+    }
+}
+
+/// Point the user at a later action: a menu entry inside the menu, a command otherwise.
+pub fn later(args: &str, menu: &str) -> String {
+    if MENU_MODE.load(Ordering::Relaxed) {
         format!("from {menu}")
     } else {
-        format!("with `benchpress {command}`")
+        format!("with {}", command(args))
     }
 }
 

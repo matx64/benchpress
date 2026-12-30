@@ -64,7 +64,10 @@ pub fn result_line(id: &str, path: &std::path::Path) -> Option<String> {
 pub fn results_list() -> Result<()> {
     let all = submit::list_local()?;
     if all.is_empty() {
-        output::line("No results yet. Run `benchpress run quick` to make one.");
+        output::line(format!(
+            "No results yet. Run {} to make one.",
+            output::command("run quick")
+        ));
         return Ok(());
     }
     for (id, path) in all {

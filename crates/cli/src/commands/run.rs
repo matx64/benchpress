@@ -63,8 +63,9 @@ fn pick_suite(args: &Args, registry: &Registry) -> Result<RegisteredSuite> {
     };
     found.cloned().with_context(|| {
         format!(
-            "no suite `{}`. Run `benchpress list` to see them.",
-            args.suite
+            "no suite `{}`. Run {} to see them.",
+            args.suite,
+            output::command("list")
         )
     })
 }
