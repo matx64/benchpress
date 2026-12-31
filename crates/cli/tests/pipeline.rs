@@ -15,6 +15,7 @@ fn fixture_suite_runs_isolated_from_user_build_config() {
         .env("RUSTFLAGS", "--bogus")
         .env("CARGO_BUILD_RUSTFLAGS", "--bogus")
         .env("CARGO_TARGET_DIR", "/nonexistent/benchpress-test")
+        .env("CARGO_REGISTRIES_ACME_TOKEN", "acme-secret")
         .output()
         .expect("run benchpress");
     let stderr = String::from_utf8_lossy(&out.stderr);
@@ -57,6 +58,11 @@ fn fixture_suite_runs_isolated_from_user_build_config() {
     assert!(
         !json.contains("--bogus") && !json.contains("/nonexistent"),
         "override values leaked into the result"
+    );
+
+    assert!(
+        !json.to_lowercase().contains("acme"),
+        "a private registry leaked into the result"
     );
 
     let user = std::env::var("USER").unwrap_or_default();

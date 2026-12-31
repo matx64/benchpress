@@ -165,7 +165,7 @@ pub struct Environment {
     pub mac: Option<MacEnv>,
     /// Linux-specific facts.
     pub linux: Option<LinuxEnv>,
-    /// Names (never values) of cargo/rustc variables found in the user's shell.
+    /// Names (never values) of known build variables found in the user's shell.
     pub overrides_cleared: Vec<String>,
 }
 

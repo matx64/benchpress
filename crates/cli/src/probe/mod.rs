@@ -59,30 +59,56 @@ pub(crate) fn read_trimmed(path: impl AsRef<Path>) -> Option<String> {
     (!s.is_empty()).then(|| s.to_owned())
 }
 
-/// Names of cargo/rustc variables set in the user's shell. Values are never read.
+/// Build variables a result may name. Fixed, because names such as
+/// `CARGO_REGISTRIES_<NAME>_TOKEN` can identify an employer.
+const REPORTED_OVERRIDES: &[&str] = &[
+    "CARGO_BUILD_INCREMENTAL",
+    "CARGO_BUILD_JOBS",
+    "CARGO_BUILD_RUSTC",
+    "CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER",
+    "CARGO_BUILD_RUSTC_WRAPPER",
+    "CARGO_BUILD_RUSTFLAGS",
+    "CARGO_BUILD_TARGET",
+    "CARGO_BUILD_TARGET_DIR",
+    "CARGO_ENCODED_RUSTFLAGS",
+    "CARGO_HOME",
+    "CARGO_INCREMENTAL",
+    "CARGO_PROFILE_DEV_CODEGEN_BACKEND",
+    "CARGO_PROFILE_DEV_CODEGEN_UNITS",
+    "CARGO_PROFILE_DEV_DEBUG",
+    "CARGO_PROFILE_DEV_INCREMENTAL",
+    "CARGO_PROFILE_DEV_LTO",
+    "CARGO_PROFILE_DEV_OPT_LEVEL",
+    "CARGO_PROFILE_RELEASE_CODEGEN_BACKEND",
+    "CARGO_PROFILE_RELEASE_CODEGEN_UNITS",
+    "CARGO_PROFILE_RELEASE_DEBUG",
+    "CARGO_PROFILE_RELEASE_INCREMENTAL",
+    "CARGO_PROFILE_RELEASE_LTO",
+    "CARGO_PROFILE_RELEASE_OPT_LEVEL",
+    "CARGO_TARGET_DIR",
+    "CC",
+    "CFLAGS",
+    "CXX",
+    "CXXFLAGS",
+    "LD",
+    "LDFLAGS",
+    "RUSTC",
+    "RUSTC_BOOTSTRAP",
+    "RUSTC_WORKSPACE_WRAPPER",
+    "RUSTC_WRAPPER",
+    "RUSTFLAGS",
+    "RUSTUP_HOME",
+    "RUSTUP_TOOLCHAIN",
+    "SCCACHE_DIR",
+];
+
+/// Names of known build variables set in the user's shell. Values are discarded.
 pub fn cargo_overrides() -> Vec<String> {
-    let mut names: Vec<String> = std::env::vars_os()
-        .filter_map(|(k, _)| k.into_string().ok())
-        .filter(|k| {
-            k.starts_with("CARGO_")
-                || k.starts_with("RUSTC")
-                || k.starts_with("RUSTDOC")
-                || k.starts_with("RUSTUP_")
-                || matches!(
-                    k.as_str(),
-                    "RUSTFLAGS"
-                        | "CC"
-                        | "CXX"
-                        | "LD"
-                        | "CFLAGS"
-                        | "CXXFLAGS"
-                        | "LDFLAGS"
-                        | "SCCACHE_DIR"
-                )
-        })
-        .collect();
-    names.sort();
-    names
+    REPORTED_OVERRIDES
+        .iter()
+        .filter(|name| std::env::var_os(name).is_some())
+        .map(|name| (*name).to_owned())
+        .collect()
 }
 
 /// Architecture name used in results.
