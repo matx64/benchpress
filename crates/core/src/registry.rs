@@ -16,7 +16,7 @@ pub struct RegisteredSuite {
     pub manifest: SuiteManifest,
     /// `sha256:<hex>` of the canonicalized manifest.
     pub hash: String,
-    /// File name in `suites/`, e.g. `rust-quick@1.toml`.
+    /// File name in `suites/`, e.g. `rust-quick@3.toml`.
     pub file_name: String,
 }
 

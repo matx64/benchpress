@@ -2,7 +2,7 @@
 
 The server is one static binary and one SQLite file. [Kamal](https://kamal-deploy.org) runs it in a container on a VPS at benchpress.systems. `config/deploy.yml` describes the deployment.
 
-Cloudflare proxies benchpress.systems and connects to the VPS with SSL mode Full (strict). The old domain, benchpress.matx.dev, serves the same site, because older clients publish to it and older share links point at it. Canonical links and share links use benchpress.systems.
+Cloudflare proxies benchpress.systems and connects to the VPS with SSL mode Full (strict).
 
 The SQLite file is in `/var/lib/benchpress` on the VPS, so the app runs on exactly one host. Never scale it out, and never run `benchpress-server seed` against it. The server creates the database and applies migrations on start. During a deploy the old and new containers share the file for a few seconds.
 

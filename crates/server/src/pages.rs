@@ -39,8 +39,6 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/compare", get(compare))
         .route("/insights/edit-loop", get(insights_edit_loop))
         .route("/insights/parallelism", get(insights_parallelism))
-        .route("/insights/memory", get(moved("/insights/parallelism")))
-        .route("/insights/cores", get(moved("/insights/parallelism")))
         .route("/suites", get(suites))
         .route("/about", get(about))
         .route("/start", get(start))
@@ -1394,18 +1392,6 @@ async fn insights_parallelism(
     ctx.insert("memory".into(), memory.into());
     ctx.insert("mem_summary".into(), mem_summary.into());
     p.render("insights_parallelism.html", &ctx)
-}
-
-fn moved(
-    to: &'static str,
-) -> impl Fn(Query<HashMap<String, String>>) -> std::future::Ready<Redirect> + Clone {
-    move |Query(q): Q| {
-        let suite = q
-            .get("suite")
-            .map(|s| format!("?suite={}", enc(s)))
-            .unwrap_or_default();
-        std::future::ready(Redirect::permanent(&format!("{to}{suite}")))
-    }
 }
 
 async fn suites(

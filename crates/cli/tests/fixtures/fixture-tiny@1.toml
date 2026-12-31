@@ -26,12 +26,14 @@ args = ["build", "--locked", "--offline"]
 [[scenario]]
 id = "incremental-leaf"
 kind = "incremental"
+edit = "function"
 args = ["build", "--locked", "--offline"]
 touch = "app/src/main.rs"
 
 [[scenario]]
 id = "incremental-core"
 kind = "incremental"
+edit = "function"
 args = ["build", "--locked", "--offline"]
 touch = "util/src/lib.rs"
 
