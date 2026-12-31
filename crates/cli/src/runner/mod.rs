@@ -65,7 +65,7 @@ impl TouchGuard {
             .with_context(|| format!("restoring {}", self.path.display()))
     }
 
-    fn bump(&self, edit: Edit, n: u32) -> Result<()> {
+    fn apply(&self, edit: Edit, n: u32) -> Result<()> {
         let mut f = std::fs::OpenOptions::new().append(true).open(&self.path)?;
         f.write_all(edit.text(n).as_bytes())?;
         Ok(())
@@ -287,6 +287,9 @@ pub fn run(
                     prepared_args = Some(args.clone());
                 }
                 ScenarioKind::Incremental => {
+                    let edit = scenario
+                        .edit
+                        .context("incremental scenario without `edit`")?;
                     let touch = project.join(scenario.touch.as_deref().unwrap_or_default());
                     if prepared_args.as_ref() != Some(&args) || !iso.target_dir.exists() {
                         progress::phase(&label, "preparing build", |_| {
@@ -301,7 +304,7 @@ pub fn run(
                                 measure::run_untimed(cargo_cmd())
                             })?;
                         }
-                        guard.bump(scenario.edit, i)?;
+                        guard.apply(edit, i)?;
                         settle(opts.cooldown)?;
                         let (run, samples) = progress::timed(&label, i, scenario_runs, || {
                             measure::measure(cargo_cmd(), probe, logical)

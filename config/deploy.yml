@@ -12,9 +12,7 @@ proxy:
     log_max_size: ""
     options:
       log-driver: none
-  hosts:
-    - benchpress.systems
-    - benchpress.matx.dev
+  host: benchpress.systems
   app_port: 8080
   ssl:
     certificate_pem: ORIGIN_CERT

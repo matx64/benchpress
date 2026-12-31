@@ -168,12 +168,9 @@ pub enum ScenarioKind {
 }
 
 /// What an incremental scenario changes in its `touch` file before each run.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Edit {
-    /// Append a comment: cargo rebuilds, but rustc finds no code change.
-    #[default]
-    Comment,
     /// Append a new public function: a real code and API change.
     Function,
 }
@@ -182,7 +179,6 @@ impl Edit {
     /// Text appended before run `n`.
     pub fn text(self, n: u32) -> String {
         match self {
-            Edit::Comment => format!("// benchpress {n}\n"),
             Edit::Function => format!(
                 "\n#[doc(hidden)]\n#[allow(dead_code)]\npub fn benchpress_edit_{n}() -> u64 {{\n    {n}\n}}\n"
             ),
@@ -207,8 +203,8 @@ pub struct Scenario {
     #[serde(default = "default_min_wall_ms")]
     pub min_wall_ms: u64,
     /// Change made to `touch` before each incremental run.
-    #[serde(default)]
-    pub edit: Edit,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit: Option<Edit>,
     /// Measured runs for this scenario, overriding `[runs] count`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runs: Option<u32>,
@@ -355,12 +351,15 @@ impl SuiteManifest {
             if s.runs == Some(0) {
                 return invalid(format!("scenario `{}` runs must be at least 1", s.id));
             }
-            if s.kind == ScenarioKind::Clean && s.edit != Edit::Comment {
+            if s.kind == ScenarioKind::Clean && s.edit.is_some() {
                 return invalid(format!("clean scenario `{}` must not set `edit`", s.id));
             }
             match (s.kind, &s.touch) {
                 (ScenarioKind::Incremental, None) => {
                     return invalid(format!("incremental scenario `{}` needs `touch`", s.id));
+                }
+                (ScenarioKind::Incremental, _) if s.edit.is_none() => {
+                    return invalid(format!("incremental scenario `{}` needs `edit`", s.id));
                 }
                 (ScenarioKind::Clean, Some(_)) => {
                     return invalid(format!("clean scenario `{}` must not set `touch`", s.id));
@@ -393,14 +392,14 @@ fn is_hex(s: &str, len: usize) -> bool {
 mod tests {
     use super::*;
 
-    const BASE: &str = include_str!("../../../suites/rust-quick@1.toml");
+    const BASE: &str = include_str!("../../../suites/rust-quick@3.toml");
 
     #[test]
     fn manifest_rules() {
         let cases: &[(&str, &str, &str)] = &[
             (
                 "channel stable",
-                "channel = \"1.99.1\"",
+                "channel = \"1.100.1\"",
                 "channel = \"stable\"",
             ),
             (
@@ -409,16 +408,13 @@ mod tests {
                 "commit = \"669cb4c\"",
             ),
             ("missing touch", "touch = \"crates/core/main.rs\"\n", ""),
+            ("missing edit", "edit = \"function\"\n", ""),
             (
                 "duplicate id",
                 "id = \"incremental-core\"",
                 "id = \"incremental-leaf\"",
             ),
-            (
-                "zero runs",
-                "touch = \"crates/core/main.rs\"\n",
-                "touch = \"crates/core/main.rs\"\nruns = 0\n",
-            ),
+            ("zero runs", "runs = 5\n", "runs = 0\n"),
             (
                 "edit on clean",
                 "id = \"check\"\n",
