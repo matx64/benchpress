@@ -2,47 +2,61 @@
 {% block main %}
 <div class="prose">
 <h1 class="display title">Methodology and privacy</h1>
-<p class="lede">Benchpress answers hardware questions with real builds: clean builds, incremental rebuilds and type checks of pinned open source projects, measured on the machines people actually use. Today every suite is a Rust project, because Rust's tooling makes an exact build easy to pin.</p>
+<p class="lede">Benchpress answers hardware questions with real builds: clean builds, incremental rebuilds and type checks of pinned open source projects. Today every suite is a Rust project, because Rust's tooling makes an exact build easy to pin.</p>
 
 <h2 id="method">What a run does</h2>
 <ul>
   <li>Installs the suite's exact Rust toolchain into Benchpress's own cache with <code>rustup-init</code>, verified by checksum. Your <code>~/.rustup</code> and <code>~/.cargo</code> are never touched.</li>
-  <li>Downloads the project at a pinned commit, verifies the archive's SHA-256 and extracts it outside your home directory, on disk (<code>/var/tmp</code> on Linux, <code>$TMPDIR</code> on macOS; never a RAM-backed <code>/tmp</code>).</li>
-  <li>Fetches dependencies once, untimed. Every measured command then runs with <code>--offline</code>, so the network never affects a result.</li>
-  <li>Runs every command from an empty environment plus a short allowlist. <code>RUSTC_WRAPPER</code> (sccache), <code>RUSTFLAGS</code>, custom linkers and other shell settings are ignored, and the run refuses to start if any cargo config file sits above the build directory.</li>
-  <li>Clean scenarios delete the target directory before each run. Incremental scenarios append a new public function to one source file before each run, starting from the original file every time, and restore the file afterwards. rustc compiles the new code, and when the file is in a library, every crate that depends on it is checked again before the final link.</li>
-  <li>Rests between runs (10 seconds by default), flushes pending disk writes before each run, and records thermal state where the OS reports it.</li>
+  <li>Downloads the project at a pinned commit, verifies the archive's SHA-256 and extracts it outside your home directory: <code>/var/tmp</code> on Linux, <code>$TMPDIR</code> on macOS.</li>
+  <li>Fetches dependencies once, untimed. Every measured command then runs with <code>--locked --offline</code>, so the network never affects a result.</li>
+  <li>Starts cargo from an empty environment plus a short allowlist, with a cargo home that Benchpress owns. <code>RUSTC_WRAPPER</code>, <code>RUSTFLAGS</code>, custom linkers and other shell settings are ignored, and the run refuses to start if a cargo config file sits above the build directory.</li>
+  <li>Waits 10 seconds before each measured run and flushes pending disk writes, so one build does not slow the next.</li>
+  <li>Removes the build directory afterwards, also when you cancel with Ctrl+C. It stays only when a build fails, so you can inspect it.</li>
 </ul>
+
+<h3 class="mt-5">Clean and incremental scenarios</h3>
+<p>Clean scenarios delete the target directory before each run and run three times. The quick suite builds once, unmeasured, before each clean scenario.</p>
+<p>Incremental scenarios run five times, because they take seconds and one slow run could decide the median. Each run appends one new public function to a source file and rebuilds. rustc compiles the new code, and when the file is in a library, every crate that depends on it is checked again before the final link. Between runs Benchpress restores the original file and rebuilds untimed, so every run measures the same change. <a href="/suites">Suites</a> lists the edited files and the exact commands.</p>
 
 <h2>What is measured</h2>
 <ul>
-  <li><strong>Wall time</strong> from spawning cargo to its exit. Clean scenarios run three times and incremental scenarios five; results show the median.</li>
-  <li><strong>CPU time</strong> of cargo and every rustc it starts, from the kernel's child resource usage. Divided by wall time, it gives the threads the build kept busy on average.</li>
+  <li><strong>Wall time</strong> from spawning cargo to its exit. Results show the median of the runs.</li>
+  <li><strong>CPU time</strong> of cargo and every process it waits for, from the kernel's child resource usage. Divided by wall time, it gives the hardware threads the build kept busy on average. Where two threads share one core, a build can fill every core well below the thread count.</li>
   <li><strong>Memory</strong>: system memory and swap sampled every 250 ms, reported as the peak above the level before the run. On Linux, memory pressure (PSI) too.</li>
-  <li><strong>Variation</strong>: the coefficient of variation across runs. Above 10%, with more than 100 ms between the slowest and fastest run, the result is flagged and that scenario is left out of rankings.</li>
+  <li><strong>Variation</strong>: the standard deviation of the runs divided by their mean.</li>
 </ul>
 <p>macOS scans new executables such as build scripts and proc-macros, which slows Rust builds. Adding your terminal under System Settings → Privacy &amp; Security → Developer Tools avoids it. Benchpress cannot read that setting without privileges, so it records it as unknown.</p>
 
 <h2>Flags</h2>
-<p>Flagged results are accepted and shown, but left out of rankings and aggregates unless you include them. High variance leaves out only the noisy scenarios; the others still count.</p>
+<p>Flagged results are accepted and shown, but left out of rankings and aggregates unless you include them. High variance leaves out only the noisy scenarios.</p>
 <ul>{% for f in flags %}<li>{{ f.text }}</li>{% endfor %}</ul>
+<p>The last flag needs at least four other unflagged results with the same suite version, CPU, memory size and OS. It applies when a scenario's median is more than 1.5 times faster or slower than the median of those results, and at least two thirds of them agree with each other. The server recomputes it whenever results change.</p>
+
+<h2>How results are compared</h2>
+<p>The site groups results into configurations: the same CPU model, memory size and operating system. A configuration's time is the median of its results' medians. A result page ranks the result against the other configurations, each counted once, so one machine that publishes many runs does not move the ranking. Results are only compared within one suite version.</p>
+<p>Memory type, speed and module count are recorded but do not split configurations. A machine with one memory module has half the bandwidth of a matched pair and can build slower than the same CPU with two. The result page says so when it detects one.</p>
 
 <h2>Can results be faked?</h2>
-<p>Yes, with effort: results come from machines Benchpress does not control, and the client is open source. The server rejects numbers no real run could produce, holds back results that disagree with other results from the same configuration, limits how often one network can submit, and can unpublish anything. Configurations with fewer than five unflagged results have nothing to check against, so treat them as provisional.</p>
+<p>Yes, with effort. Results come from machines Benchpress does not control, the client is open source and results are not signed. Benchpress limits what a fake can change:</p>
+<ul>
+  <li>The server recomputes every summary from the raw runs. It rejects unknown suite hashes, missing or failed runs, exact duplicates, build times below a per-suite floor, more CPU time than the cores can provide and more memory than RAM plus swap.</li>
+  <li>Results that disagree with their configuration are held back, as described under flags. Many coordinated fakes can still get through.</li>
+  <li>One network can publish 10 results at once, then one every six minutes. The operator can unpublish anything.</li>
+</ul>
+<p>A configuration with fewer than five unflagged results has too little to check against, so treat its numbers as provisional.</p>
 
 <h2 id="privacy">Privacy</h2>
-<p>Nothing leaves your machine unless you publish. Before upload, Benchpress asks you to confirm. It sends the contents of the result file in your local results folder. Published results are public.</p>
+<p>Nothing leaves your machine unless you choose to publish. Benchpress then sends the contents of the result file in your local results folder. Published results are public, and this is all they contain:</p>
 <ul>
-  <li><strong>Collected:</strong> CPU model, core counts and cache size, RAM size, type, speed and filled slots, disk type and model, machine model name, OS version and kernel, power source, thermal state, the timings above, and the names (never values) of build variables found in your shell.</li>
-  <li><strong>Never collected:</strong> hostname, username, home directory or any absolute path, serial numbers, hardware UUIDs, MAC or IP addresses.</li>
+  <li><strong>Hardware:</strong> CPU model, vendor, architecture, core counts, frequency and cache size. RAM and swap size, memory type, speed, form, module and slot counts, and whether the GPU shares it. Disk type and model, and the filesystem. Machine vendor, model, product family and form factor.</li>
+  <li><strong>System state:</strong> OS name, version and kernel. Power source, low power mode and power profile. Thermal state. The name of a detected virtual machine or container type. On Linux, the CPU governor, energy preference and whether memory pressure is available. On macOS, whether the build directory was marked for Spotlight to skip, and the Developer Tools setting, always recorded as unknown. The names, never the values, of common build variables set in your shell, such as <code>RUSTFLAGS</code>. The list is fixed, so private registry names are left out.</li>
+  <li><strong>The run:</strong> Benchpress version and build target, suite, start time, run count, wait between runs, and for every run the measurements above, the memory and swap in use before it, and whether it succeeded.</li>
+  <li><strong>Never collected:</strong> hostname, username, home directory or any other path, serial numbers, hardware UUIDs, MAC or IP addresses.</li>
   <li>The server never stores IP addresses and keeps them out of its logs. Rate limiting happens in memory only.</li>
-  <li>Each upload returns a delete token saved on your machine; <code>benchpress unpublish &lt;id&gt;</code> deletes the result from the database. Backups keep a copy for up to 30 days.</li>
+  <li>Each upload returns a delete token saved on your machine. Unpublish from the menu, or with the <code>unpublish &lt;id&gt;</code> command, and the result is deleted from the database. Backups keep a copy for up to 30 days.</li>
 </ul>
 
-<h2>Trust</h2>
-<p>Results are not signed. Trust comes from validation and aggregation: the server checks suite hashes, run counts and plausibility (CPU time within what the cores can provide, memory within RAM plus swap, build times above a per-suite floor), rejects exact duplicates, and shows medians over many machines.</p>
-
 <h2>Add a suite</h2>
-<p>Suites are TOML manifests in the repository. See <a href="https://github.com/matx64/benchpress/blob/main/docs/adding-a-suite.md">adding a suite</a>.</p>
+<p>Suites are TOML manifests in the repository. See <a href="https://github.com/matx64/benchpress/blob/main/CONTRIBUTING.md#add-a-suite">how to add one</a>.</p>
 </div>
 {% endblock %}

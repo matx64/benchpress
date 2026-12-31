@@ -3,10 +3,13 @@
 {% block main %}
 <div class="prose">
 <h1 class="display title">Run it now, nothing to install</h1>
-<p class="lede">One command for Linux (x86_64, arm64) and Apple Silicon Macs. No sudo, no compiler needed, and nothing stays behind unless you keep it.</p>
+<p class="lede">One command for Linux (x86_64, arm64) and Apple Silicon Macs. No sudo and no Rust needed. The binary is deleted when you quit, and your results stay until you remove them.</p>
 <div class="mt-7">{{ install_box("install-cmd") }}</div>
 <p class="muted mt-5">To skip the menu and start the quick suite right away:</p>
 <div class="mt-3">{{ install_box("quick-cmd", "-s -- run quick") }}</div>
+
+<h2>What you need</h2>
+<p>A C compiler, which Rust uses to link. Install <code>build-essential</code> on Debian and Ubuntu, <code>gcc</code> on Fedora, or run <code>xcode-select --install</code> on macOS. Benchpress checks for it before a run and downloads the Rust toolchain itself.</p>
 
 <h2>What the script does</h2>
 <ul>
@@ -16,20 +19,20 @@
   <li>Deletes the binary when you quit. Before that, benchpress offers to remove the toolchains and sources it downloaded.</li>
   <li>Runs everything inside a function called on its last line, so a partially downloaded script never runs.</li>
 </ul>
-<p class="mt-3"><code>{{ run_url }}</code> redirects to the script in the GitHub repository. <a href="{{ script_url }}">Read it first</a> if you like.</p>
+<p class="mt-3"><code>{{ run_url }}</code> redirects to the script attached to the latest GitHub release. <a href="{{ script_url }}">Read it first</a> if you like.</p>
 
 <h2>Where data goes</h2>
 <dl class="paths mt-5">
   <dt>Toolchains, sources and crates</dt>
   <dd><span class="muted">Linux</span> <code>~/.cache/benchpress</code></dd>
   <dd><span class="muted">macOS</span> <code>~/Library/Caches/benchpress</code></dd>
-  <dt>Build directories, removed after each run</dt>
+  <dt>Build directories, removed after each run unless a build fails</dt>
   <dd><span class="muted">Linux</span> <code>/var/tmp/benchpress-&lt;uid&gt;</code></dd>
   <dd><span class="muted">macOS</span> <code>$TMPDIR/benchpress</code></dd>
   <dt>Results and unpublish tokens</dt>
   <dd><span class="muted">Linux</span> <code>~/.local/share/benchpress</code></dd>
   <dd><span class="muted">macOS</span> <code>~/Library/Application Support/benchpress</code></dd>
 </dl>
-<p class="mt-3">Manage local data in the menu shows the size of each and removes them. You can also delete the folders yourself. Your own <code>~/.rustup</code> and <code>~/.cargo</code> are never touched.</p>
+<p class="mt-3">Manage local data in the menu shows the size of each and removes them. You can also delete the folders yourself. Your own <code>~/.rustup</code> and <code>~/.cargo</code> are never touched. <code>BENCHPRESS_CACHE_DIR</code> and <code>BENCHPRESS_DATA_DIR</code> move the first and last.</p>
 </div>
 {% endblock %}

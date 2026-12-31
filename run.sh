@@ -50,21 +50,22 @@ detect_target() {
 sha256_of() {
     if command -v sha256sum >/dev/null 2>&1; then
         sha256sum "$1" | cut -d ' ' -f 1
-    elif command -v shasum >/dev/null 2>&1; then
-        shasum -a 256 "$1" | cut -d ' ' -f 1
     else
-        fail "need sha256sum or shasum to verify the download"
+        shasum -a 256 "$1" | cut -d ' ' -f 1
     fi
 }
 
 download() {
-    curl --proto "$protocols" --tlsv1.2 -fsSL "$1" -o "$2" || fail "download failed: $1"
+    curl --proto "$protocols" --tlsv1.2 --connect-timeout 15 --retry 3 --retry-max-time 60 \
+        -fL "$3" "$1" -o "$2" || fail "download failed: $1"
 }
 
 main() {
     need curl
     need tar
     need uname
+    command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 ||
+        fail "this script needs 'sha256sum' or 'shasum'"
     target=$(detect_target)
     version=${BENCHPRESS_VERSION:-latest}
     protocols='=https'
@@ -84,9 +85,19 @@ main() {
     trap 'exit 143' TERM
     trap 'exit 129' HUP
 
-    say "Downloading $asset"
-    download "$base/$asset" "$tmp/$asset"
-    download "$base/$asset.sha256" "$tmp/$asset.sha256"
+    progress=-sS
+    if [ -t 2 ] && [ "${TERM:-dumb}" != dumb ]; then
+        progress=-#
+    fi
+    if [ -n "${BENCHPRESS_DOWNLOAD_URL:-}" ]; then
+        say "Downloading Benchpress for $target from $base"
+    elif [ "$version" = latest ]; then
+        say "Downloading the latest Benchpress for $target"
+    else
+        say "Downloading Benchpress $version for $target"
+    fi
+    download "$base/$asset.sha256" "$tmp/$asset.sha256" -sS
+    download "$base/$asset" "$tmp/$asset" "$progress"
     expected=$(cut -d ' ' -f 1 <"$tmp/$asset.sha256")
     actual=$(sha256_of "$tmp/$asset")
     [ -n "$expected" ] && [ "$expected" = "$actual" ] || fail "checksum mismatch for $asset (expected $expected, got $actual)"

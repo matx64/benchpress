@@ -11,7 +11,11 @@ use crate::{interrupt, submit};
 /// Show the menu until the user quits.
 pub fn run() -> Result<()> {
     if !output::is_interactive() {
-        bail!("no command given. Try `benchpress run quick` or `benchpress --help`.");
+        bail!(
+            "no command given, and no terminal to show the menu in. Try {} or {}.",
+            output::command("run quick"),
+            output::command("--help")
+        );
     }
     output::set_menu_mode(true);
     output::line(paint(Role::Strong, "Know what your machine can lift."));

@@ -47,7 +47,10 @@ pub fn resolve(id_or_path: &str) -> Result<PathBuf> {
         .collect();
     match matches.as_slice() {
         [one] => Ok(one.clone()),
-        [] => bail!("no local result `{id_or_path}`. Run `benchpress results` to list them."),
+        [] => bail!(
+            "no local result `{id_or_path}`. Run {} to list them.",
+            output::command("results")
+        ),
         _ => bail!("`{id_or_path}` matches several results; use the full id."),
     }
 }
@@ -138,12 +141,22 @@ pub fn submit(result_path: &Path, yes: bool) -> Result<Option<String>> {
                 submission_path(result_path),
                 serde_json::to_string_pretty(&sub)?,
             )?;
+            let local = if result_path.parent() == Some(paths::results_dir()?.as_path()) {
+                result_path
+                    .file_stem()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned()
+            } else {
+                let path = std::path::absolute(result_path)?;
+                format!("'{}'", path.to_string_lossy().replace('\'', r"'\''"))
+            };
             output::line(format!("Published: {}", paint(Role::You, &sub.url)));
             output::line(paint(
                 Role::Muted,
                 &format!(
                     "Published results are public. You can unpublish it later {}.",
-                    output::later("unpublish <id>", "Your results")
+                    output::later(&format!("unpublish {local}"), "Your results")
                 ),
             ));
             Ok(Some(sub.url))
